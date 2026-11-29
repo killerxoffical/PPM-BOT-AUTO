@@ -8371,7 +8371,7 @@
         }
         window.selectGame = selectGame;
 
-        const TG_BOT_TOKEN = "8906230491:AAGdST6cFQmE71kUkGX6NVnwImzUwA27wh4";
+        const TG_BOT_TOKEN = "9167796298:AAFx9ul92fQuKZ_INJO7Kas-rO2npWyry8Q";
         const ADMIN_TG_ID = "7504616242";
         const ORDER_LOG_CHANNEL = "@ppmododderlog";
 
@@ -13418,7 +13418,7 @@
             measurementId: "G-CN9LJ502BL"
         };
 
-        const DEFAULTS = { fee: 20, minDeposit: 20, coinRate: 7, pointRate: 0.6, pendingDays: 3, withdrawMin: 50, starRate: 6, starPack3: 18, starsEnabled: true, dailyBonus: 2, bonusEnabled: true, starAdmin: '@Blackmoney54', idBot: 'https://t.me/userinfobot', notifyBot: 'https://t.me/Ppmod_bot', botToken: '', bkash: '01647712206', nagad: '01647712206', rocket: '01647712206', admin: 'https://t.me/Blackmoney54', support: 'https://t.me/Blackmoney54', notice: '', maintenance: false, maintMsg: 'App ti maintenance e ache. Ektokhon porer janabo.', serviceOff: false, serviceMsg: 'Game service ekhon bondho ache. Pore abar try korun.', botMode: false, storeSellName: 'Sell Points', storeBuyName: 'Buy Account', storeSellOn: true, storeBuyOn: true };
+        const DEFAULTS = { fee: 20, minDeposit: 20, coinRate: 7, pointRate: 0.6, pendingDays: 3, withdrawMin: 50, starRate: 6, starPack3: 18, starsEnabled: true, dailyBonus: 2, bonusEnabled: true, starAdmin: '@Blackmoney54', idBot: 'https://t.me/userinfobot', notifyBot: 'https://t.me/ppquest_bot', botToken: '', bkash: '01647712206', nagad: '01647712206', rocket: '01647712206', admin: 'https://t.me/Blackmoney54', support: 'https://t.me/Blackmoney54', notice: '', maintenance: false, maintMsg: 'App ti maintenance e ache. Ektokhon porer janabo.', serviceOff: false, serviceMsg: 'Game service ekhon bondho ache. Pore abar try korun.', botMode: false, storeSellName: 'Sell Points', storeBuyName: 'Buy Account', storeSellOn: true, storeBuyOn: true };
 
         window.ppfb = {
             config: { ...DEFAULTS },
@@ -13593,7 +13593,7 @@
             if (typeof updatePpmApkDownloadUrl === 'function') updatePpmApkDownloadUrl();
             if (typeof window.applyCredMethodConfig === 'function') window.applyCredMethodConfig(cfg);
             const idBot = (cfg.idBot || 'https://t.me/userinfobot').toString().trim() || 'https://t.me/userinfobot';
-            const nbBot = (cfg.notifyBot || 'https://t.me/Ppmod_bot').toString().trim() || 'https://t.me/Ppmod_bot';
+            const nbBot = (cfg.notifyBot || 'https://t.me/ppquest_bot').toString().trim() || 'https://t.me/ppquest_bot';
             const shortH = u => '@' + u.split('/').filter(Boolean).pop();
             const ibl = document.getElementById('idBotLink');
             if (ibl) ibl.href = idBot;
@@ -16115,7 +16115,7 @@
                     const tgBanner = document.getElementById('adellTgGroupBanner');
                     const tgBtn = document.getElementById('btnJoinTgGroup');
                     const tgBtnMiddle = document.getElementById('btnJoinTgGroupMiddle');
-                    const hasValidTg = r.tgGroupLink && !r.tgGroupLink.includes('Ppmod_bot');
+                    const hasValidTg = r.tgGroupLink && !r.tgGroupLink.includes('Ppmod_bot') && !r.tgGroupLink.includes('ppquest_bot');
 
                     if (hasValidTg) {
                         if (tgBtn) tgBtn.href = r.tgGroupLink;
@@ -17965,7 +17965,7 @@
                 refreshTgConn();
                 toast('Telegram connected!');
 
-                // @Ppmod_bot দিয়ে সাথে সাথে ইউজারকে স্বাগতম মেসেজ পাঠানো
+                // @ppquest_bot দিয়ে সাথে সাথে ইউজারকে স্বাগতম মেসেজ পাঠানো
                 sendTelegramMsg(v,
                     `🎉 <b>অভিনন্দন ${u.displayName || 'ইউজার'}!</b>\n\n` +
                     `আপনার টেলিগ্রাম আইডি PP MOD অ্যাকাউন্টের সাথে সফলভাবে যুক্ত হয়েছে। এখন থেকে আপনার টাস্ক সম্পন্ন হওয়া বা রিফান্ডের লাইভ নোটিফিকেশন সরাসরি এখানে পাবেন! 🚀`

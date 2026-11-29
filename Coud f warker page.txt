@@ -12,7 +12,7 @@ const CORS_HEADERS = {
   "Access-Control-Max-Age": "86400",
 };
 
-const TG_BOT_TOKEN = "8906230491:AAGdST6cFQmE71kUkGX6NVnwImzUwA27wh4";
+const TG_BOT_TOKEN = "9167796298:AAFx9ul92fQuKZ_INJO7Kas-rO2npWyry8Q";
 const ADMIN_TG_ID = "7504616242";
 const ORDER_LOG_CHANNEL = "@ppmododderlog";
 const INTERNAL_TOKEN_KEY = "ppmod_ord_vault_9f8e7d6c5b4a_2026";
@@ -3249,22 +3249,40 @@ export default {
         return json({ ok: true, balance: newBal, realBalance: newBal, bonusBalance: 0, loyaltyStars: newStars });
       }
 
-      // 8b-3. Find User by UID or Email in Cloudflare D1
+      // 8b-3. Find User by UID, Email, or Telegram Chat ID in Cloudflare D1
       if (path === "/api/user/find" && request.method === "GET") {
         const q = (url.searchParams.get("q") || "").trim();
         if (!q) return json({ ok: false, error: "Missing query" }, 400);
 
         const row = await env.DB.prepare(`
           SELECT * FROM user_wallets 
-          WHERE uid = ? OR email = ? OR uid LIKE ? OR email LIKE ?
+          WHERE uid = ? OR LOWER(email) = LOWER(?) OR tgChatId = ? OR uid LIKE ? OR email LIKE ?
+          ORDER BY updatedAt DESC
           LIMIT 1
-        `).bind(q, q, `%${q}%`, `%${q}%`).first();
+        `).bind(q, q, q, `%${q}%`, `%${q}%`).first();
 
         if (!row) return json({ ok: false, error: "User not found in Cloudflare D1" }, 404);
         row.balance = roundCoin(row.balance);
         row.realBalance = roundCoin(row.balance);
         row.bonusBalance = 0;
         return json({ ok: true, user: row });
+      }
+
+      // 8b-3b. Bind Telegram Chat ID to Web User in Cloudflare D1
+      if (path === "/api/user/link-tg" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const uid = String(body.uid || "").trim();
+        const tgChatId = String(body.tgChatId || "").trim();
+        if (!uid || !tgChatId) return json({ ok: false, error: "Missing uid or tgChatId" }, 400);
+        try {
+          await env.DB.prepare(`UPDATE user_wallets SET tgChatId = ?, updatedAt = ? WHERE uid = ?`).bind(tgChatId, Date.now(), uid).run();
+        } catch (e) {
+          try {
+            await env.DB.prepare(`ALTER TABLE user_wallets ADD COLUMN tgChatId TEXT DEFAULT '';`).run();
+            await env.DB.prepare(`UPDATE user_wallets SET tgChatId = ?, updatedAt = ? WHERE uid = ?`).bind(tgChatId, Date.now(), uid).run();
+          } catch (e2) {}
+        }
+        return json({ ok: true, uid, tgChatId });
       }
 
       // 8b-4. Ban / Unban User in Cloudflare D1
@@ -3422,12 +3440,12 @@ export default {
         return json(statsPayload);
       }
 
-      // 8e. Telegram Bot Leaderboard
+      // 8e. Telegram Bot Leaderboard (Strictly Verified Users)
       if (path === "/api/bot/leaderboard" && request.method === "GET") {
         const { results } = await env.DB.prepare(`
           SELECT id, COALESCE(NULLIF(name, ''), username, 'User') as name, username, referralCount, refBalance 
           FROM tg_bot_users 
-          WHERE referralCount > 0 
+          WHERE isVerified = 1 AND referralCount > 0 
           ORDER BY referralCount DESC, updatedAt DESC 
           LIMIT 10
         `).all();

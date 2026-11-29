@@ -12,8 +12,8 @@ function isBotAdmin(userId) {
     if (!userId) return false;
     const idStr = userId.toString().trim();
     const envAdmin = (process.env.ADMIN_TG_ID || "").trim();
-    const cfgAdmin = (typeof publicCache !== "undefined" && publicCache && publicCache.config && (publicCache.config.adminTgId || publicCache.config.tgChatId))
-        ? String(publicCache.config.adminTgId || publicCache.config.tgChatId).trim()
+    const cfgAdmin = (typeof publicCache !== "undefined" && publicCache && publicCache.config && publicCache.config.adminTgId)
+        ? String(publicCache.config.adminTgId).trim()
         : "";
     return idStr === "7504616242" || (envAdmin && idStr === envAdmin) || (cfgAdmin && idStr === cfgAdmin);
 }
@@ -34,7 +34,7 @@ function buildPrimeButtons() {
     try {
         if (!TgButton || typeof TgButton.url !== "function") return null;
         return [
-            [TgButton.url("🚀 Auto Quest (3s) @Ppmod_bot", "https://t.me/Ppmod_bot")],
+            [TgButton.url("🚀 Auto Quest (3s) @ppquest_bot", "https://t.me/ppquest_bot")],
             [TgButton.url("📢 Official Channel", "https://t.me/googleplaypointhack")],
             [TgButton.url("💬 Support", "https://t.me/Blackmoney54")],
         ];
@@ -71,7 +71,7 @@ if (!admin.apps.length && serviceAccount) {
 const db = admin.firestore();
 
 const PORT = process.env.PORT || 3000;
-app.get("/", (req, res) => res.status(200).send("PP MOD Master Engine Active!"));
+app.get("/", (req, res) => res.status(200).send("PP QUEST Master Engine Active!"));
 app.get("/ping", (req, res) => res.status(200).send("pong"));
 app.get("/health", (req, res) => res.status(200).json({ status: "ok", uptime: process.uptime() }));
 
@@ -1718,14 +1718,17 @@ const DEFAULT_API_ID = 39447470;
 const DEFAULT_API_HASH = "eb7cac1c8ad9935d4b208dc0da076d8c";
 const TARGET_BOT = process.env.TARGET_BOT || "PlayQuestHelperBot";
 
-const USER_NOTIFY_BOT_TOKEN = process.env.USER_NOTIFY_BOT_TOKEN || "8906230491:AAGdST6cFQmE71kUkGX6NVnwImzUwA27wh4";
+const USER_NOTIFY_BOT_TOKEN = process.env.USER_NOTIFY_BOT_TOKEN || "9167796298:AAFx9ul92fQuKZ_INJO7Kas-rO2npWyry8Q";
 const ORDER_LOG_CHANNEL = process.env.ORDER_LOG_CHANNEL || "@ppmododderlog";
 
 // 409 Conflict প্রতিরোধে safe polling
 const userNotifyBot = new TelegramBot(USER_NOTIFY_BOT_TOKEN, { polling: true });
 userNotifyBot.on("polling_error", () => {});
 
-const BOT_USERNAME = "Ppmod_bot";
+let BOT_USERNAME = "ppquest_bot";
+userNotifyBot.getMe().then((me) => {
+    if (me && me.username) BOT_USERNAME = me.username;
+}).catch(() => {});
 
 // Cache image file_id to serve /start in <50ms without downloading from R2 every time
 let cachedWelcomeBannerFileId = null;
@@ -1830,10 +1833,12 @@ async function auditLeaderboardMembers(adminChatId = null) {
                 await new Promise(r => setTimeout(r, 60));
             }
 
-            // ৪. কাউন্ট পরিবর্তন হলে Firestore ও Cloudflare D1 এ কারেকশন
+            // ৪. কাউন্ট পরিবর্তন হলে Firestore ও Cloudflare D1 এ কারেকশন (উইথড্র করা refBalance কমানো হবে না)
             if (activeVerifiedCount !== currentStoredCount) {
                 totalCleanedCount++;
-                const newCorrectBalance = Math.max(0, Math.round((activeVerifiedCount * bonusPerRef + Number.EPSILON) * 100) / 100);
+                const curRefBal = Number(refData.refBalance || 0);
+                const maxAllowedBal = Math.max(0, Math.round((activeVerifiedCount * bonusPerRef + Number.EPSILON) * 100) / 100);
+                const newCorrectBalance = Math.min(curRefBal, maxAllowedBal);
 
                 await db.collection("tg_bot_users").doc(referrerId).set({
                     referralCount: activeVerifiedCount,
@@ -1841,7 +1846,7 @@ async function auditLeaderboardMembers(adminChatId = null) {
                     lastAuditedAt: admin.firestore.FieldValue.serverTimestamp()
                 }, { merge: true });
 
-                cfFetch(`${CF_API}/api/bot/user/update`, {
+                await cfFetch(`${CF_API}/api/bot/user/update`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
@@ -1907,7 +1912,8 @@ userNotifyBot.setMyCommands([
     { command: "start", description: "🚀 স্টার্ট করুন ও অফার দেখুন" },
     { command: "refer", description: "👥 রেফারেল ড্যাশবোর্ড ও লিংক" },
     { command: "leaderboard", description: "🏆 সেরা ১০ রেফারেল লিডারবোর্ড" },
-    { command: "profile", description: "👤 আপনার একাউন্ট প্রোফাইল" }
+    { command: "profile", description: "👤 আপনার একাউন্ট প্রোফাইল" },
+    { command: "connect", description: "🔗 ওয়েব অ্যাকাউন্ট কানেক্ট করুন" }
 ]).catch(() => {});
 
 const PRIME_AUTO_REPLY_IMG = "https://pub-4c6b2dbf3a0c4862a8964b1546de6283.r2.dev/1791345238749_file_000000003d348211a5a894b5cf98d67c.png";
@@ -2023,7 +2029,7 @@ function generateReferralCode() {
     for (let i = 0; i < 6; i++) {
         randomPart += chars.charAt(Math.floor(Math.random() * chars.length));
     }
-    return `PPM-REF-${randomPart}`;
+    return `PPQ-REF-${randomPart}`;
 }
 
 // টেলিগ্রাম আইডি অথবা @username দিয়ে ইউজার খোঁজার স্মার্ট ফাংশন
@@ -2206,27 +2212,32 @@ async function checkUserMembership(userId) {
         const uid = parseInt(userId, 10);
         if (!uid || isNaN(uid)) return false;
 
-        // প্রাইমারি মেইন চ্যানেল যাচাই (অন্যান্য চ্যানেলে পারমিশন জটিলতায় ইউজার যেন আটকে না থাকে)
-        const primaryChannel = "@googleplaypointhack";
-        try {
-            const member = await userNotifyBot.getChatMember(primaryChannel, uid);
-            if (member && ["creator", "administrator", "member", "restricted"].includes(member.status)) {
-                return true;
-            }
-            if (member && ["left", "kicked"].includes(member.status)) {
+        // সব REQUIRED_CHANNELS চেক করা: কোনো একটিতে সরাসরি left/kicked হলে false
+        for (const ch of REQUIRED_CHANNELS) {
+            const target = ch && ch.username ? ch.username.trim() : "";
+            if (!target) continue;
+            try {
+                const member = await userNotifyBot.getChatMember(target, uid);
+                if (member && ["left", "kicked"].includes(member.status)) {
+                    return false;
+                }
+            } catch (e) {
+                const errStr = (e && e.message) || "";
+                // বট চ্যানেল/গ্রুপের Admin না হলে বা টেলিগ্রাম chat not found দিলে কেবল সেটিকে স্কিপ করে বাকিগুলো যাচাই করবে
+                if (
+                    errStr.includes("CHAT_ADMIN_REQUIRED") ||
+                    errStr.includes("member list is inaccessible") ||
+                    errStr.includes("chat not found") ||
+                    errStr.includes("administrator rights")
+                ) {
+                    continue;
+                }
                 return false;
             }
-        } catch (e) {
-            // যদি বটের পারমিশন সংক্রান্ত টেলিগ্রাম ইস্যু হয় তবে ইউজারকে অযথা ব্লক না করা
-            const errStr = (e && e.message) || "";
-            if (errStr.includes("CHAT_ADMIN_REQUIRED") || errStr.includes("chat not found")) {
-                return true;
-            }
-            return false;
         }
         return true;
     } catch (e) {
-        return true;
+        return false;
     }
 }
 
@@ -2274,8 +2285,8 @@ async function enforceChannelMembership(chatId, userId) {
 
 function getMainMenuReplyKeyboard(isVerified = false, isAdminUser = false) {
     const row3 = isAdminUser
-        ? [{ text: isVerified ? "🌐 Visit Website" : "🔐 Verify Account" }, { text: "⚡ Admin Controls" }]
-        : [{ text: isVerified ? "🌐 Visit Website" : "🔐 Verify Account" }, { text: "💬 Support" }];
+        ? [{ text: isVerified ? "🔗 Connect Web" : "🔐 Verify Account" }, { text: "⚡ Admin Controls" }]
+        : [{ text: isVerified ? "🔗 Connect Web" : "🔐 Verify Account" }, { text: "💬 Support" }];
 
     return {
         keyboard: [
@@ -2284,13 +2295,13 @@ function getMainMenuReplyKeyboard(isVerified = false, isAdminUser = false) {
             row3
         ],
         resize_keyboard: true,
-        persistent: true
+        is_persistent: true
     };
 }
 
 function buildAdminControlDashboard() {
     const text = 
-        `⚡ <b>PP MOD EXECUTIVE ADMIN CONTROLS</b>\n` +
+        `⚡ <b>PP QUEST EXECUTIVE ADMIN CONTROLS</b>\n` +
         `━━━━━━━━━━━━━━━━━━━━━━\n` +
         `👑 <b>ম্যানেজমেন্ট প্যানেল:</b>\n` +
         `নিচের বাটনগুলো দিয়ে যেকোনো ইউজারের রেফারেল অডিট, রিসেট এবং চ্যানেল লিভ নেওয়া ইউজারদের বাদ দিন:\n\n` +
@@ -2299,6 +2310,7 @@ function buildAdminControlDashboard() {
         `├ 🔄 <b>Reset All:</b> সবার ফেক রেফার সম্পূর্ণ মুছে ০ করা\n` +
         `├ 👤 <b>Reset User:</b> নির্দিষ্ট আইডি বা @username রিসেট করা\n` +
         `├ 💰 <b>Reset Balance:</b> নির্দিষ্ট ইউজারের রেফার আয় ০ করা\n` +
+        `├ 📢 <b>Broadcast:</b> সকল ভেরিফাইড ইউজারকে মেসেজ পাঠানো\n` +
         `└ 📱 <b>Allow Phone:</b> প্রবাসী বাংলাদেশিদের নম্বর চালু করা\n` +
         `━━━━━━━━━━━━━━━━━━━━━━`;
 
@@ -2335,6 +2347,7 @@ function getJoinKeyboard(userId, refId = null, isVerified = false) {
         return {
             inline_keyboard: [
                 [{ text: "🚀 Auto Quest (Website)", url: "https://ppmods.netlify.app/" }],
+                [{ text: "🔗 Connect Web Account", callback_data: "ask_connect_web" }],
                 [{ text: "👥 Referral Dashboard", callback_data: "my_ref_info" }, { text: "🏆 Leaderboard", callback_data: "show_leaderboard" }],
                 [{ text: "📢 Main Community", url: "https://t.me/googleplaypointhack" }]
             ]
@@ -2376,7 +2389,6 @@ function buildUserAdminCard(uid, uData, phoneNo = "") {
         `💰 <b>Real (Deposit):</b> <code>${realBal} Coins</code>\n` +
         `🎁 <b>Bonus (Other):</b> <code>${bonusBal} Coins</code>\n` +
         `🪙 <b>Total Coins:</b> <b>${cleanBal} Coins</b>\n\n` +
-        `৳ <b>Taka Wallet:</b> <b>৳ ${cleanPoints}</b>\n` +
         `🎖️ <b>Loyalty Stars:</b> <b>${curStars} / 10 Stars</b> <i>(Real-এ বাড়ে)</i>\n` +
         `✈️ <b>Telegram:</b> ${uData.tgChatId || "Not Connected"}\n` +
         `📅 <b>Joined:</b> ${joinDate}\n` +
@@ -2406,6 +2418,118 @@ function buildUserAdminCard(uid, uData, phoneNo = "") {
     return { text, reply_markup: keyboard };
 }
 
+// Web Connect Pending Prompts (userId -> timestamp)
+const pendingWebConnect = new Map();
+
+async function linkTelegramToWebAccount(chatId, tgUserId, queryInput, msgFrom = null) {
+    const q = String(queryInput || "").trim();
+    if (!q || q.length < 3) {
+        return userNotifyBot.sendMessage(chatId,
+            `💡 <b>সঠিক নিয়ম:</b>\nআপনার ওয়েবসাইটের <b>Email</b> অথবা <b>UID</b> দিয়ে লিখুন:\n👉 <code>/connect your@gmail.com</code>\n👉 <code>/connect YourWebUID</code>`,
+            { parse_mode: "HTML" }
+        );
+    }
+
+    let webUser = null;
+    try {
+        const cfRes = await cfFetch(`${CF_API}/api/user/find?q=${encodeURIComponent(q)}`);
+        const cfData = await cfRes.json().catch(() => null);
+        if (cfData && cfData.ok && cfData.user) {
+            webUser = cfData.user;
+        }
+    } catch (e) {}
+
+    if (!webUser) {
+        try {
+            const byUid = await db.collection("users").doc(q).get().catch(() => null);
+            if (byUid && byUid.exists) {
+                webUser = { uid: byUid.id, ...byUid.data() };
+            } else {
+                const byEmail = await db.collection("users").where("email", "==", q.toLowerCase()).limit(1).get().catch(() => null);
+                if (byEmail && !byEmail.empty) {
+                    webUser = { uid: byEmail.docs[0].id, ...byEmail.docs[0].data() };
+                }
+            }
+        } catch (e) {}
+    }
+
+    if (!webUser || !webUser.uid) {
+        return userNotifyBot.sendMessage(chatId,
+            `❌ <b>অ্যাকাউন্ট পাওয়া যায়নি!</b>\n<code>${safeTgHtml(q)}</code> দিয়ে কোনো PP QUEST ওয়েব অ্যাকাউন্ট খুঁজে পাওয়া যায়নি।\n\n💡 ওয়েবসাইটে লগইন করা <b>ইমেইল</b> বা <b>Profile > UID</b> সঠিকভাবে দিয়ে আবার চেষ্টা করুন।`,
+            { parse_mode: "HTML" }
+        );
+    }
+
+    const webUid = String(webUser.uid).trim();
+    const webName = safeTgHtml((webUser.name && webUser.name !== "User" ? webUser.name : "") || webUser.email || "PP QUEST User");
+    const webEmail = safeTgHtml(webUser.email || "—");
+
+    await Promise.all([
+        cfFetch(`${CF_API}/api/user/link-tg`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ uid: webUid, tgChatId: String(tgUserId) })
+        }).catch(() => {}),
+        cfFetch(`${CF_API}/api/bot/user/update`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                id: String(tgUserId),
+                name: (msgFrom && msgFrom.first_name) || "User",
+                username: (msgFrom && msgFrom.username) ? `@${msgFrom.username}` : "",
+                websiteUid: webUid
+            })
+        }).catch(() => {}),
+        db.collection("tg_bot_users").doc(String(tgUserId)).set({
+            id: String(tgUserId),
+            websiteUid: webUid,
+            websiteName: webUser.name || "",
+            websiteEmail: webUser.email || "",
+            updatedAt: admin.firestore.FieldValue.serverTimestamp()
+        }, { merge: true }).catch(() => {}),
+        db.collection("users").doc(webUid).set({
+            tgChatId: String(tgUserId),
+            tgLinkedAt: admin.firestore.FieldValue.serverTimestamp()
+        }, { merge: true }).catch(() => {})
+    ]);
+
+    return userNotifyBot.sendMessage(chatId,
+        `✅ <b>ওয়েব অ্যাকাউন্ট সফলভাবে কানেক্ট হয়েছে!</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
+        `📛 <b>অ্যাকাউন্ট নাম (Web Name):</b> <b>${webName}</b>\n` +
+        `📧 <b>ইমেইল:</b> <code>${webEmail}</code>\n` +
+        `🆔 <b>Web UID:</b> <code>${safeTgHtml(webUid)}</code>\n` +
+        `🪙 <b>কয়েন ব্যালেন্স:</b> <b>${Math.round(((Number(webUser.balance) || 0) + Number.EPSILON) * 10) / 10} PP Coins</b>\n` +
+        `━━━━━━━━━━━━━━━━━━━━━━\n` +
+        `এখন থেকে সব অর্ডার ও ডিপোজিট আপডেট সরাসরি আপনার টেলিগ্রামে পৌঁছে যাবে! 🚀`,
+        {
+            parse_mode: "HTML",
+            reply_markup: {
+                inline_keyboard: [
+                    [{ text: "👤 প্রোফাইল দেখুন", callback_data: "refresh_profile_view" }],
+                    [{ text: "🌐 Open PP QUEST Web", url: "https://ppmods.netlify.app/" }]
+                ]
+            }
+        }
+    );
+}
+
+userNotifyBot.onText(/^\/connect(?:@\w+)?(?:\s+(.+))?$/i, async (msg, match) => {
+    const chatId = msg.chat.id;
+    const fromId = msg.from.id.toString();
+    const arg = (match && match[1]) ? match[1].trim() : "";
+    if (!arg) {
+        pendingWebConnect.set(fromId, Date.now());
+        return userNotifyBot.sendMessage(chatId,
+            `🔗 <b>ওয়েব অ্যাকাউন্ট কানেক্ট করুন</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
+            `আপনার <b>PP QUEST</b> ওয়েবসাইটের <b>Gmail</b> অথবা <b>Profile > UID</b> লিখে পাঠান:\n\n` +
+            `<i>উদাহরণ: <code>example@gmail.com</code> অথবা আপনার UID</i>`,
+            { parse_mode: "HTML" }
+        );
+    }
+    pendingWebConnect.delete(fromId);
+    return linkTelegramToWebAccount(chatId, fromId, arg, msg.from);
+});
+
 userNotifyBot.on("message", async (msg) => {
     try {
         const text = (msg.text || "").trim();
@@ -2415,14 +2539,32 @@ userNotifyBot.on("message", async (msg) => {
         // অ্যাডমিন স্ট্যাটাস সবার উপরে নিশ্চিতভাবে চেক করা
         const isFromAdmin = isBotAdmin(chatId) || (msg.from && isBotAdmin(msg.from.id));
 
+        // Web Connect Interactive Flow (UID/Email text reply)
+        if (pendingWebConnect.has(fromId) && !text.startsWith("/") && !msg.contact) {
+            const askedAt = pendingWebConnect.get(fromId);
+            if (Date.now() - askedAt < 5 * 60 * 1000 && text && !["🚀 Auto Quest (3s)", "🔗 Connect Web", "🌐 Visit Website", "👤 Profile", "👥 Referral", "🏆 Leaderboard", "⚡ Admin Controls", "🔐 Verify Account", "💬 Support"].includes(text)) {
+                pendingWebConnect.delete(fromId);
+                return linkTelegramToWebAccount(chatId, fromId, text, msg.from);
+            }
+            pendingWebConnect.delete(fromId);
+        }
+
         // স্থায়ী মেনু বাটন হ্যান্ডলার
         if (text === "🚀 Auto Quest (3s)" || text === "🌐 Visit Website") {
             return userNotifyBot.sendMessage(chatId,
-                `⚡ <b>PP MOD AUTO QUEST ENGINE</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
+                `⚡ <b>PP QUEST AUTO QUEST ENGINE</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
                 `মাত্র ৩ সেকেন্ডে গুগল প্লে পয়েন্ট কোয়েস্ট টাস্ক সম্পন্ন করতে নিচের লিংকে যান:\n\n` +
                 `👉 <a href="https://ppmods.netlify.app/">https://ppmods.netlify.app/</a>\n\n` +
                 `📢 <b>অফিশিয়াল চ্যানেল:</b> @googleplaypointhack`,
                 { parse_mode: "HTML", disable_web_page_preview: false }
+            );
+        }
+        if (text === "🔗 Connect Web") {
+            pendingWebConnect.set(fromId, Date.now());
+            return userNotifyBot.sendMessage(chatId,
+                `🔗 <b>ওয়েব অ্যাকাউন্ট কানেক্ট করুন</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
+                `আপনার <b>PP QUEST</b> ওয়েবসাইটের <b>Gmail</b> অথবা <b>Profile > UID</b> লিখে পাঠান (অথবা <code>/connect your@gmail.com</code> লিখুন):`,
+                { parse_mode: "HTML" }
             );
         }
         if (text === "👤 Profile") {
@@ -2461,6 +2603,17 @@ userNotifyBot.on("message", async (msg) => {
                     reply_markup: getMainMenuReplyKeyboard(true, isFromAdmin)
                 });
             }
+            if (userData.captchaLockedUntil) {
+                const lockMs = Number(userData.captchaLockedUntil) - Date.now();
+                if (lockMs > 0) {
+                    const hoursLeft = Math.floor(lockMs / (1000 * 60 * 60));
+                    const minsLeft = Math.ceil((lockMs % (1000 * 60 * 60)) / (1000 * 60));
+                    return userNotifyBot.sendMessage(chatId,
+                        `🚫 <b>আপনার ভেরিফিকেশন ১২ ঘণ্টার জন্য লক!</b>\n⏳ আর <b>${hoursLeft} ঘণ্টা ${minsLeft} মিনিট</b> পর চেষ্টা করুন অথবা এডমিনের সাথে যোগাযোগ করুন: @Blackmoney54`,
+                        { parse_mode: "HTML" }
+                    );
+                }
+            }
             if (userData.phone) {
                 return sendRandomCaptcha(chatId, fromId, 1);
             }
@@ -2480,7 +2633,7 @@ userNotifyBot.on("message", async (msg) => {
         }
         if (text === "💬 Support") {
             return userNotifyBot.sendMessage(chatId,
-                `💬 <b>PP MOD এডমিন সাপোর্ট</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
+                `💬 <b>PP QUEST এডমিন সাপোর্ট</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
                 `যেকোনো সমস্যা, ডিপোজিট বা ভেরিফিকেশনে সরাসরি যোগাযোগ করুন:\n` +
                 `👉 <a href="https://t.me/Blackmoney54">@Blackmoney54</a>`,
                 { parse_mode: "HTML" }
@@ -2488,7 +2641,7 @@ userNotifyBot.on("message", async (msg) => {
         }
 
         // Skip only commands with separate dedicated onText handlers
-        if (/^\/(?:start|profile|leaderboard|top|lb|referr|refer|referral|ref|panel544)(?:@\w+)?/i.test(text)) return;
+        if (/^\/(?:start|profile|leaderboard|top|lb|referr|refer|referral|ref|panel544|connect)(?:@\w+)?/i.test(text)) return;
         const replyTo = msg.reply_to_message;
 
         // ---------------- 1. PHONE CONTACT VERIFICATION (STEP 1) ----------------
@@ -2497,8 +2650,8 @@ userNotifyBot.on("message", async (msg) => {
             const fromId = msg.from ? msg.from.id.toString() : "";
             const contactUserId = contact.user_id ? contact.user_id.toString() : "";
 
-            // Anti-Spoofing: Must be user's own contact card
-            if (contactUserId && contactUserId !== fromId) {
+            // Anti-Spoofing: Reject missing user_id or another user's contact card
+            if (!contactUserId || contactUserId !== fromId) {
                 return userNotifyBot.sendMessage(chatId,
                     `❌ <b>ভেরিফিকেশন ব্যর্থ!</b>\n\nঅন্য কারো বা ফরোয়ার্ড করা কন্টাক্ট গ্রহণযোগ্য নয়। নিচে দেওয়া বাটনে চাপ দিয়ে আপনার নিজস্ব টেলিগ্রাম অ্যাকাউন্টের ফোন নম্বর শেয়ার করুন।`,
                     {
@@ -2584,6 +2737,9 @@ userNotifyBot.on("message", async (msg) => {
 
         // ---------------- 2. USER TEXT CAPTCHA (30s & 2 ATTEMPTS) ----------------
         if (pendingCaptchas.has(fromId) && !text.startsWith("/")) {
+            if (!text) {
+                return userNotifyBot.sendMessage(chatId, "⚠️ <b>দয়া করে উপরের ছবিতে থাকা ৫ অক্ষরের কোডটি ইংরেজিতে লিখে পাঠান!</b>", { parse_mode: "HTML" });
+            }
             const pending = pendingCaptchas.get(fromId);
             const userRef = db.collection("tg_bot_users").doc(fromId);
             const userSnap = await userRef.get().catch(() => null);
@@ -2623,6 +2779,7 @@ userNotifyBot.on("message", async (msg) => {
                     isVerified: true,
                     verificationStage: "completed",
                     captchaLockedUntil: null,
+                    referralRewarded: true,
                     verifiedAt: admin.firestore.FieldValue.serverTimestamp()
                 }, { merge: true });
 
@@ -2641,9 +2798,15 @@ userNotifyBot.on("message", async (msg) => {
                     })
                 }).catch(() => {});
 
-                // রেফারারকে বোনাস প্রদান
+                // ভেরিফাইড ইউজার মেনু কীবোর্ড রিস্টোর করা
+                userNotifyBot.sendMessage(chatId, "✅ <b>ভেরিফিকেশন সম্পন্ন! আপনার মেনু আনলক হয়েছে:</b>", {
+                    parse_mode: "HTML",
+                    reply_markup: getMainMenuReplyKeyboard(true, isFromAdmin)
+                }).catch(() => {});
+
+                // রেফারারকে বোনাস প্রদান (জীবনে একবারই: !userData.referralRewarded)
                 const targetInviterId = userData.inviterId;
-                if (targetInviterId && targetInviterId !== fromId) {
+                if (targetInviterId && targetInviterId !== fromId && !userData.referralRewarded) {
                     const bonusToAdd = (publicCache && publicCache.config && publicCache.config.tgRefBonus !== undefined)
                         ? Number(publicCache.config.tgRefBonus)
                         : 0.5;
@@ -3143,8 +3306,8 @@ userNotifyBot.on("message", async (msg) => {
             }
         }
 
-        // অ্যাডমিন কমান্ড: /complete <orderId> বা /refund <orderId>
-        if (text.startsWith("/complete ") || text.startsWith("/refund ") || text.startsWith("/order ")) {
+        // অ্যাডমিন কমান্ড: /complete <orderId> বা /refund <orderId> (Strictly Admin Only)
+        if (isFromAdmin && (text.startsWith("/complete ") || text.startsWith("/refund ") || text.startsWith("/order "))) {
             const parts = text.split(/\s+/).filter(Boolean);
             const cmd = parts[0].toLowerCase();
             const orderId = parts[1] ? parts[1].trim() : "";
@@ -3224,33 +3387,39 @@ userNotifyBot.on("message", async (msg) => {
         }
 
         // অ্যাডমিন টেলিগ্রাম বট থেকে সরাসরি প্রোমো কোড তৈরি (/create বা /code)
-        if (text.startsWith("/create") || text.startsWith("/code")) {
+        if (isFromAdmin && (text.startsWith("/create") || text.startsWith("/code"))) {
             const parts = text.split(/\s+/).filter(Boolean);
             let codeName = "";
             let amount = 0;
+            let maxUses = 1;
 
             if (parts.length === 2) {
                 // e.g. /create 50
                 amount = parseFloat(parts[1]);
-                codeName = "PPM-" + Math.random().toString(36).substring(2, 7).toUpperCase();
+                codeName = "PPQ-" + Math.random().toString(36).substring(2, 7).toUpperCase();
             } else if (parts.length >= 3) {
-                // e.g. /create GIFT100 100
-                codeName = parts[1].toUpperCase();
+                // e.g. /create GIFT100 100 [maxUses]
+                codeName = parts[1].toUpperCase().replace(/[^A-Z0-9-]/g, "");
                 amount = parseFloat(parts[2]);
+                if (parts.length >= 4) {
+                    const parsedMax = parseInt(parts[3], 10);
+                    if (!isNaN(parsedMax) && parsedMax > 0) maxUses = parsedMax;
+                }
             }
 
-            if (!amount || isNaN(amount) || amount <= 0) {
+            if (!codeName || !amount || isNaN(amount) || amount <= 0) {
                 return userNotifyBot.sendMessage(chatId,
                     `💡 <b>রিডিম কোড তৈরির নিয়ম:</b>\n\n` +
-                    `👉 <code>/create 50</code> (অটোমেটিক কোড জেনারেট হবে)\n` +
-                    `👉 <code>/create PROMO50 50</code> (কাস্টম কোড তৈরি হবে)`,
+                    `👉 <code>/create 50</code> (অটোমেটিক কোড তৈরি, ১ জন ইউজার)\n` +
+                    `👉 <code>/create PROMO50 50</code> (কাস্টম কোড তৈরি, ১ জন ইউজার)\n` +
+                    `👉 <code>/create PROMO50 50 10</code> (কাস্টম কোড, ১০ জন ইউজার)`,
                     { parse_mode: "HTML" }
                 );
             }
 
             await db.collection("codes").doc(codeName).set({
                 amount: amount,
-                maxUses: 1,
+                maxUses: maxUses,
                 used: 0,
                 active: true,
                 note: "Generated via Admin Telegram",
@@ -3261,30 +3430,51 @@ userNotifyBot.on("message", async (msg) => {
                 `🎉 <b>REWARD CODE CREATED!</b>\n\n` +
                 `🔖 <b>Code:</b> <code>${codeName}</code>\n` +
                 `🪙 <b>Amount:</b> <b>${amount} PP Coins</b>\n` +
-                `👥 <b>Max Uses:</b> 1 User\n\n` +
-                `<i>ইউজার এই কোডটি অ্যাপের Rewards বক্সে দিলে সাথে সাথে ${amount} Coins পাবে!</i>`,
+                `👥 <b>Max Uses:</b> ${maxUses} User${maxUses > 1 ? "s" : ""}\n\n` +
+                `<i>ইউজার এই কোডটি PP QUEST অ্যাপের Rewards বক্সে দিলে সাথে সাথে ${amount} Coins পাবে!</i>`,
                 { parse_mode: "HTML" }
             );
         }
 
-        // /logon এবং /logoff কমান্ড
-        if (text === "/logoff") {
+        // /logon এবং /logoff কমান্ড (Strictly Admin Only)
+        if (isFromAdmin && text === "/logoff") {
             isAutoFakeLogEnabled = false;
             await db.collection("config").doc("app").set({ autoFakeLog: false }, { merge: true });
-            return userNotifyBot.sendMessage(msg.chat.id, "🛑 <b>চ্যানেলে ফেক অর্ডার লগ পাঠানো বন্ধ (OFF) করা হয়েছে!</b>", { parse_mode: "HTML" });
+            return userNotifyBot.sendMessage(msg.chat.id, "🛑 <b>চ্যানেলে অটো অর্ডার লগ পাঠানো বন্ধ (OFF) করা হয়েছে!</b>", { parse_mode: "HTML" });
         }
-        if (text === "/logon") {
-            var isAutoFakeLogEnabled = true;
+        if (isFromAdmin && text === "/logon") {
+            isAutoFakeLogEnabled = true;
             await db.collection("config").doc("app").set({ autoFakeLog: true }, { merge: true });
-            return userNotifyBot.sendMessage(msg.chat.id, "✅ <b>চ্যানেলে ফেক অর্ডার লগ পাঠানো চালু (ON) করা হয়েছে!</b>", { parse_mode: "HTML" });
+            return userNotifyBot.sendMessage(msg.chat.id, "✅ <b>চ্যানেলে অটো অর্ডার লগ পাঠানো চালু (ON) করা হয়েছে!</b>", { parse_mode: "HTML" });
         }
 
-        // গ্লোবাল অ্যাডমিন চেক (ডুপ্লিকেট এরর মুক্ত)
-        const ADMIN_ID_SAFE = "7504616242";
-        const isSenderAdmin = msg.chat.id.toString() === ADMIN_ID_SAFE || (msg.from && msg.from.id.toString() === ADMIN_ID_SAFE);
+        // অ্যাডমিন ডাইরেক্ট ব্রডকাস্ট কমান্ড: /broadcast <message>
+        if (isFromAdmin && (text === "/broadcast" || text.startsWith("/broadcast "))) {
+            const bMsg = text.replace(/^\/broadcast\s*/i, "").trim();
+            if (!bMsg) {
+                return userNotifyBot.sendMessage(chatId, "💡 <b>ব্যবহার:</b>\n<code>/broadcast আপনার মেসেজ এখানে লিখুন</code>", { parse_mode: "HTML" });
+            }
+            await userNotifyBot.sendMessage(chatId, "📢 <b>ব্রডকাস্ট শুরু হচ্ছে...</b>", { parse_mode: "HTML" });
+            try {
+                const snap = await db.collection("tg_bot_users").get();
+                let sent = 0, fail = 0;
+                for (const d of snap.docs) {
+                    const tid = d.id;
+                    if (!tid) continue;
+                    try {
+                        await userNotifyBot.sendMessage(tid, `📢 <b>PP QUEST OFFICIAL NOTICE</b>\n━━━━━━━━━━━━━━━━━━━━━━\n${bMsg}`, { parse_mode: "HTML" });
+                        sent++;
+                    } catch (e) { fail++; }
+                    await new Promise(r => setTimeout(r, 45));
+                }
+                return userNotifyBot.sendMessage(chatId, `✅ <b>ব্রডকাস্ট সম্পন্ন!</b>\n📩 পাঠানো হয়েছে: <b>${sent}</b> জন | ব্যর্থ: <b>${fail}</b> জন`, { parse_mode: "HTML" });
+            } catch (e) {
+                return userNotifyBot.sendMessage(chatId, `❌ ব্রডকাস্ট সমস্যা: ${e.message}`);
+            }
+        }
 
-        // অ্যাডমিন সরাসরি স্ল্যাশ কমান্ড দিয়ে কয়েন/টাকা যোগ-কাটা ও ব্যান-আনব্যান
-        if (isFromAdmin && (text.startsWith("/add ") || text.startsWith("/cut ") || text.startsWith("/sub ") || text.startsWith("/deduct ") || text.startsWith("/addbonus ") || text.startsWith("/cutbonus ") || text.startsWith("/addtaka ") || text.startsWith("/cuttaka ") || text.startsWith("/ban ") || text.startsWith("/unban "))) {
+        // অ্যাডমিন সরাসরি স্ল্যাশ কমান্ড দিয়ে কয়েন যোগ-কাটা ও ব্যান-আনব্যান
+        if (isFromAdmin && (text.startsWith("/add ") || text.startsWith("/cut ") || text.startsWith("/sub ") || text.startsWith("/deduct ") || text.startsWith("/addbonus ") || text.startsWith("/cutbonus ") || text.startsWith("/ban ") || text.startsWith("/unban "))) {
             const parts = text.split(/\s+/).filter(Boolean);
             const cmd = parts[0].toLowerCase();
             const targetUid = parts[1] ? parts[1].trim() : "";
@@ -3306,26 +3496,10 @@ userNotifyBot.on("message", async (msg) => {
             }
 
             if (!targetUid || isNaN(amtVal)) {
-                return userNotifyBot.sendMessage(chatId, "💡 <b>সঠিক নিয়ম:</b>\n👉 <code>/add UID 10</code> (Real Coin যোগ)\n👉 <code>/cut UID 5</code> (Real Coin কাটা)\n👉 <code>/addbonus UID 10</code> (Bonus Coin যোগ)\n👉 <code>/cutbonus UID 5</code> (Bonus Coin কাটা)\n👉 <code>/addtaka UID 50</code> (লাইভ টাকা যোগ)\n👉 <code>/cuttaka UID 20</code> (লাইভ টাকা কাটা)\n👉 <code>/ban UID নোটিশ</code> (ব্যান ও নোটিশ)\n👉 <code>/unban UID</code> (আনব্যান)", { parse_mode: "HTML" });
+                return userNotifyBot.sendMessage(chatId, "💡 <b>সঠিক নিয়ম:</b>\n👉 <code>/add UID 10</code> (Real Coin যোগ)\n👉 <code>/cut UID 5</code> (Real Coin কাটা)\n👉 <code>/addbonus UID 10</code> (Bonus Coin যোগ)\n👉 <code>/cutbonus UID 5</code> (Bonus Coin কাটা)\n👉 <code>/ban UID নোটিশ</code> (ব্যান ও নোটিশ)\n👉 <code>/unban UID</code> (আনব্যান)", { parse_mode: "HTML" });
             }
 
             const absAmt = Math.abs(amtVal);
-
-            if (cmd === "/addtaka" || cmd === "/cuttaka") {
-                const isSub = (cmd === "/cuttaka");
-                const change = isSub ? -absAmt : absAmt;
-                let curLive = 0;
-                try {
-                    const uDoc = await db.collection("users").doc(targetUid).get();
-                    curLive = Number((uDoc.exists && uDoc.data().playPoints) || 0);
-                    const newLive = Math.max(0, Math.round((curLive + change + Number.EPSILON) * 100) / 100);
-                    await db.collection("users").doc(targetUid).set({ playPoints: newLive }, { merge: true });
-                    await cfFetch(`${CF_API}/api/wallet/credit`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uid: targetUid, playPoints: newLive }) }).catch(() => {});
-                    return userNotifyBot.sendMessage(chatId, `✅ <b>টাকা আপডেট সফল!</b>\n🆔 <b>UID:</b> <code>${targetUid}</code>\n৳ <b>পরিবর্তন:</b> ${isSub ? '-' : '+'}${absAmt} Taka\n💰 <b>বর্তমান লাইভ টাকা:</b> ৳ ${newLive}`, { parse_mode: "HTML" });
-                } catch(e) {
-                    return userNotifyBot.sendMessage(chatId, `❌ টাকা আপডেট ব্যর্থ: ${e.message}`);
-                }
-            }
 
             // Coin Add/Cut
             const isBonus = (cmd === "/addbonus" || cmd === "/cutbonus");
@@ -3492,7 +3666,7 @@ userNotifyBot.on("message", async (msg) => {
             }
         }
 
-        if (replyTo && (text === "✅" || text === "❌" || text === "/approve" || text === "/reject" || text.toLowerCase() === "approve")) {
+        if (isFromAdmin && replyTo && (text === "✅" || text === "❌" || text === "/approve" || text === "/reject" || text.toLowerCase() === "approve")) {
             const replyText = replyTo.text || replyTo.caption || "";
             const depMatch = replyText.match(/🆔\s*<b>DepID:<\/b>\s*<code>([A-Za-z0-9_-]+)<\/code>/i)
                           || replyText.match(/DepID:\s*([A-Za-z0-9_-]+)/i)
@@ -3667,7 +3841,7 @@ async function sendReferralDashboard(chatId, userId, userName = "", userUsername
 
         actionButtons.push([
             { text: "🏆 লিডারবোর্ড", callback_data: "show_leaderboard" },
-            { text: "📤 শেয়ার করুন", url: `https://t.me/share/url?url=${encodeURIComponent(refLink)}&text=${encodeURIComponent("PP MOD-এ জয়েন করুন এবং ফ্রি গুগল প্লে পয়েন্ট জিতে নিন!")}` }
+            { text: "📤 শেয়ার করুন", url: `https://t.me/share/url?url=${encodeURIComponent(refLink)}&text=${encodeURIComponent("PP QUEST-এ জয়েন করুন এবং ফ্রি গুগল প্লে পয়েন্ট জিতে নিন!")}` }
         ]);
         actionButtons.push([{ text: "🔄 Refresh Stats", callback_data: "my_ref_info" }]);
 
@@ -3862,15 +4036,33 @@ async function sendFullUserProfile(chatId, userId, msgFrom) {
         const isJoined = await enforceChannelMembership(chatId, userId);
         if (!isJoined) return;
 
-        // ১. Cloudflare D1 ও Firestore থেকে ওয়েবসাইট অ্যাকাউন্ট লিংকড আছে কিনা চেক
-        let webUser = null;
+        // ১. প্রথমে টেলিগ্রাম বট ডেটাবেজ থেকে রেফার ও লিংকড UID/Name ফেচ
+        let tgData = {};
         try {
-            const cfRes = await cfFetch(`${CF_API}/api/user/find?q=${userId}`);
-            const cfData = await cfRes.json();
-            if (cfData && cfData.ok && cfData.user) {
-                webUser = cfData.user;
-            }
+            const snap = await db.collection("tg_bot_users").doc(userId).get();
+            if (snap.exists) tgData = snap.data();
         } catch (e) {}
+
+        // ২. Cloudflare D1 ও Firestore থেকে ওয়েবসাইট অ্যাকাউন্ট লিংকড আছে কিনা চেক
+        let webUser = null;
+        const lookupKeys = [tgData.websiteUid, userId].filter(Boolean);
+        for (const lk of lookupKeys) {
+            if (webUser) break;
+            try {
+                const cfRes = await cfFetch(`${CF_API}/api/user/find?q=${encodeURIComponent(lk)}`);
+                const cfData = await cfRes.json().catch(() => null);
+                if (cfData && cfData.ok && cfData.user) {
+                    webUser = cfData.user;
+                }
+            } catch (e) {}
+        }
+
+        if (!webUser && tgData.websiteUid) {
+            try {
+                const uDoc = await db.collection("users").doc(tgData.websiteUid).get();
+                if (uDoc.exists) webUser = { uid: uDoc.id, ...uDoc.data() };
+            } catch (e) {}
+        }
 
         if (!webUser) {
             try {
@@ -3881,22 +4073,14 @@ async function sendFullUserProfile(chatId, userId, msgFrom) {
             } catch (e) {}
         }
 
-        // ২. টেলিগ্রাম বট ডেটাবেজ থেকে রেফার সংখ্যা ও বোনাস ফেচ
-        let tgData = {};
-        try {
-            const snap = await db.collection("tg_bot_users").doc(userId).get();
-            if (snap.exists) tgData = snap.data();
-        } catch (e) {}
-
         const name = safeTgHtml((msgFrom && msgFrom.first_name) || tgData.name || "User");
         const username = (msgFrom && msgFrom.username) ? `@${msgFrom.username}` : (tgData.username || "None");
         const userPhone = tgData.phone ? `+${tgData.phone}` : "Not Shared";
         const isVerified = !!tgData.isVerified;
 
-        const coinsBal = webUser ? Number(webUser.balance || 0) : 0;
-        const realBal = webUser ? Number(webUser.realBalance !== undefined ? webUser.realBalance : webUser.balance || 0) : 0;
-        const bonusBal = webUser ? Number(webUser.bonusBalance || 0) : 0;
-        const playPoints = webUser ? Number(webUser.playPoints || 0) : 0;
+        const coinsBal = webUser ? Math.round(((Number(webUser.balance) || 0) + Number.EPSILON) * 10) / 10 : 0;
+        const realBal = webUser ? Math.round(((Number(webUser.realBalance !== undefined ? webUser.realBalance : webUser.balance || 0)) + Number.EPSILON) * 10) / 10 : 0;
+        const bonusBal = webUser ? Math.round(((Number(webUser.bonusBalance) || 0) + Number.EPSILON) * 10) / 10 : 0;
         const loyaltyStars = webUser ? Number(webUser.loyaltyStars || 0) : 0;
 
         const refCount = Number(tgData.referralCount || 0);
@@ -3904,40 +4088,44 @@ async function sendFullUserProfile(chatId, userId, msgFrom) {
 
         let webStatusText = "";
         if (webUser) {
+            const webAccName = safeTgHtml((webUser.name && webUser.name !== "User" ? webUser.name : "") || tgData.websiteName || webUser.email || "PP QUEST User");
+            const webAccEmail = safeTgHtml(webUser.email || tgData.websiteEmail || "—");
             webStatusText = 
                 `├ 🔗 <b>Status:</b> ✅ Connected (সংযুক্ত)\n` +
-                `└ 🆔 <b>Web UID:</b> <code>${webUser.uid}</code>\n`;
+                `├ 📛 <b>Web Name:</b> <b>${webAccName}</b>\n` +
+                `├ 📧 <b>Web Email:</b> <code>${webAccEmail}</code>\n` +
+                `└ 🆔 <b>Web UID:</b> <code>${safeTgHtml(webUser.uid)}</code>\n`;
         } else {
             webStatusText = 
                 `├ 🔗 <b>Status:</b> ⚠️ Not Linked (যুক্ত নেই)\n` +
-                `└ 💡 <i>ওয়েবসাইটে Profile > Connect Telegram এ এই ID (<code>${userId}</code>) দিন</i>\n`;
+                `└ 💡 <i>"🔗 Connect Web Account" বাটনে চাপ দিয়ে অথবা <code>/connect আপনার_জিমেইল</code> লিখে কানেক্ট করুন</i>\n`;
         }
 
         const profileMsg = 
             `👤 <b>YOUR ACCOUNT PROFILE</b>\n` +
             `━━━━━━━━━━━━━━━━━━━━━━\n` +
-            `📛 <b>Name:</b> ${name}\n` +
+            `📛 <b>Telegram Name:</b> ${name}\n` +
             `✈️ <b>Username:</b> ${username}\n` +
             `🆔 <b>Telegram ID:</b> <code>${userId}</code>\n` +
             `📱 <b>Phone:</b> <code>${userPhone}</code> ${isVerified ? '(Verified ✓)' : '(Unverified)'}\n\n` +
-            `🌐 <b>PP MOD Web Connection:</b>\n` +
+            `🌐 <b>PP QUEST Web Connection:</b>\n` +
             webStatusText + `\n` +
             `💰 <b>YOUR BALANCES:</b>\n` +
             `├ 🪙 <b>Total PP Coins:</b> <b>${coinsBal} Coins</b>\n` +
             `│  ├ 💰 Real: <b>${realBal}</b> | 🎁 Bonus: <b>${bonusBal}</b>\n` +
-            `├ ৳ <b>Taka Wallet:</b> <b>৳ ${playPoints}</b>\n` +
             `└ 🎖️ <b>Loyalty Stars:</b> <b>${loyaltyStars} / 10 Stars</b>\n\n` +
             `👥 <b>REFERRAL STATS:</b>\n` +
             `├ 👥 <b>মোট সফল রেফার:</b> <b>${refCount} জন</b>\n` +
             `└ 💰 <b>রেফারেল আয়:</b> <b>${refEarnings} PP Coins</b>\n` +
             `━━━━━━━━━━━━━━━━━━━━━━\n` +
-            `🚀 <a href="https://ppmods.netlify.app/">Open PP MOD Web App</a>`;
+            `🚀 <a href="https://ppmods.netlify.app/">Open PP QUEST Web App</a>`;
 
         return userNotifyBot.sendMessage(chatId, profileMsg, {
             parse_mode: "HTML",
             disable_web_page_preview: true,
             reply_markup: {
                 inline_keyboard: [
+                    [{ text: webUser ? "🔄 Change / Reconnect Web Account" : "🔗 Connect Web Account", callback_data: "ask_connect_web" }],
                     [{ text: "👥 রেফারেল ড্যাশবোর্ড", callback_data: "my_ref_info" }, { text: "🏆 লিডারবোর্ড", callback_data: "show_leaderboard" }],
                     [{ text: "🌐 Open Web App", url: "https://ppmods.netlify.app/" }]
                 ]
@@ -3959,7 +4147,7 @@ userNotifyBot.onText(/^\/profile/i, async (msg) => {
 function buildAdminPanelPayload(queryOrMsg, currentBonus, autoDep, isFakeLog) {
     const adminUsername = (queryOrMsg.from && queryOrMsg.from.username) ? `@${queryOrMsg.from.username}` : "Admin";
     const panelText = 
-        `⚡ <b>PP MOD EXECUTIVE ADMIN BOT PANEL</b>\n` +
+        `⚡ <b>PP QUEST EXECUTIVE ADMIN BOT PANEL</b>\n` +
         `━━━━━━━━━━━━━━━━━━━━━━\n` +
         `👑 <b>Admin:</b> Authorized (${adminUsername})\n` +
         `🎁 <b>Current Refer Bonus:</b> <b>${currentBonus} Coins / Invite</b>\n` +
@@ -3987,6 +4175,9 @@ function buildAdminPanelPayload(queryOrMsg, currentBonus, autoDep, isFakeLog) {
             [
                 { text: "📊 Live Server Stats", callback_data: "panel_view_stats" },
                 { text: "🔄 Refresh Panel", callback_data: "panel_refresh" }
+            ],
+            [
+                { text: "⬅️ Back to Admin Controls", callback_data: "adm_open_panel" }
             ]
         ]
     };
@@ -4035,8 +4226,10 @@ userNotifyBot.onText(/^\/start(?:@\w+)?(?:\s+(.+))?$/i, async (msg, match) => {
 
         if (startParam.startsWith("ref_")) {
             inviterId = startParam.replace("ref_", "").trim();
-            if (inviterId === userId) inviterId = null;
+        } else if (/^\d{5,15}$/.test(startParam)) {
+            inviterId = startParam;
         }
+        if (inviterId === userId) inviterId = null;
 
         // ১. চ্যানেল ও গ্রুপ মেম্বারশিপ চেক (না থাকলে জয়েন বাটন দিয়ে আটকে দেবে)
         const isJoined = await enforceChannelMembership(chatId, userId);
@@ -4060,7 +4253,7 @@ userNotifyBot.onText(/^\/start(?:@\w+)?(?:\s+(.+))?$/i, async (msg, match) => {
 
         const cleanFirstName = (msg.from.first_name || "ইউজার").replace(/[<>&]/g, "");
         const welcomeText = 
-            `👑 <b>WELCOME TO PP MOD OFFICIAL</b> 🚀\n` +
+            `👑 <b>WELCOME TO PP QUEST OFFICIAL</b> 🚀\n` +
             `━━━━━━━━━━━━━━━━━━━━━━\n` +
             `👋 <b>হ্যালো, ${cleanFirstName}!</b>\n\n` +
             `🎁 <b>রেফারেল বোনাস অফার:</b>\n` +
@@ -4073,7 +4266,7 @@ userNotifyBot.onText(/^\/start(?:@\w+)?(?:\s+(.+))?$/i, async (msg, match) => {
             `└ 🌟 <a href="https://t.me/ppmodfeedback">User Feedback</a>\n\n` +
             (isVerified
                 ? `✅ <b>আপনার অ্যাকাউন্ট সম্পূর্ণ ভেরিফাইড!</b>\nনিচের "👥 Referral Stats" বাটনে চাপ দিয়ে আপনার ইনভাইট লিংক দেখতে পারবেন।\n`
-                : `📌 <b>ভেরিফিকেশন আবশ্যক:</b>\nফেক রেফারেল প্রতিরোধে বট ব্যবহার ও রেফারেল লিংক পেতে নিচের <b>"🔐 একাউন্ট ভেরিফাই"</b> বাটনে চাপ দিয়ে ফোন নম্বর ও ওয়েবসাইট UID ভেরিফাই করুন।\n`) +
+                : `📌 <b>ভেরিফিকেশন আবশ্যক:</b>\nফেক রেফারেল প্রতিরোধে বট ব্যবহার ও রেফারেল লিংক পেতে নিচের <b>"🔐 একাউন্ট ভেরিফাই"</b> বাটনে চাপ দিয়ে ফোন নম্বর ও ওয়েবসাইট ভেরিফাই করুন।\n`) +
             `━━━━━━━━━━━━━━━━━━━━━━`;
 
         const keyboard = getJoinKeyboard(userId, inviterId, isVerified);
@@ -4328,7 +4521,13 @@ userNotifyBot.on("callback_query", async (query) => {
 
         // নতুন ছবি বা ২য় সুযোগের বাটন
         if (data.startsWith("new_cpt_img:")) {
-            const att = parseInt(data.replace("new_cpt_img:", ""), 10) || 1;
+            const uSnapL = await db.collection("tg_bot_users").doc(userId).get().catch(() => null);
+            const uDL = (uSnapL && uSnapL.exists) ? uSnapL.data() : {};
+            if (uDL.captchaLockedUntil && Number(uDL.captchaLockedUntil) > Date.now()) {
+                return userNotifyBot.answerCallbackQuery(query.id, { text: "🚫 আপনার অ্যাকাউন্ট ১২ ঘণ্টার জন্য লক!", show_alert: true });
+            }
+            const curPending = pendingCaptchas.get(userId);
+            const att = curPending ? curPending.attempts : (parseInt(data.replace("new_cpt_img:", ""), 10) || 1);
             await userNotifyBot.answerCallbackQuery(query.id);
             if (query.message && query.message.message_id) {
                 userNotifyBot.deleteMessage(chatId, query.message.message_id).catch(() => {});
@@ -4337,12 +4536,18 @@ userNotifyBot.on("callback_query", async (query) => {
         }
 
         if (data === "cpt_second_chance") {
+            const uSnapL = await db.collection("tg_bot_users").doc(userId).get().catch(() => null);
+            const uDL = (uSnapL && uSnapL.exists) ? uSnapL.data() : {};
+            if (uDL.captchaLockedUntil && Number(uDL.captchaLockedUntil) > Date.now()) {
+                return userNotifyBot.answerCallbackQuery(query.id, { text: "🚫 আপনার অ্যাকাউন্ট ১২ ঘণ্টার জন্য লক!", show_alert: true });
+            }
             await userNotifyBot.answerCallbackQuery(query.id);
             return sendRandomCaptcha(chatId, userId, 2);
         }
 
         // Admin User Management Button Handlers (Superfast Cloudflare D1 Backend)
         if (data.startsWith("u_toggle_ban:")) {
+            if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "⛔ Admin access only!", show_alert: true });
             const targetUid = data.replace("u_toggle_ban:", "").trim();
             try {
                 // ১. Cloudflare D1 থেকে বর্তমান ব্যান স্ট্যাটাস চেক
@@ -4385,6 +4590,7 @@ userNotifyBot.on("callback_query", async (query) => {
         }
 
         if (data.startsWith("u_ask_add_real:")) {
+            if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "⛔ Admin access only!", show_alert: true });
             const targetUid = data.replace("u_ask_add_real:", "").trim();
             await userNotifyBot.answerCallbackQuery(query.id);
             return userNotifyBot.sendMessage(chatId,
@@ -4394,6 +4600,7 @@ userNotifyBot.on("callback_query", async (query) => {
         }
 
         if (data.startsWith("u_ask_sub_real:")) {
+            if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "⛔ Admin access only!", show_alert: true });
             const targetUid = data.replace("u_ask_sub_real:", "").trim();
             await userNotifyBot.answerCallbackQuery(query.id);
             return userNotifyBot.sendMessage(chatId,
@@ -4403,6 +4610,7 @@ userNotifyBot.on("callback_query", async (query) => {
         }
 
         if (data.startsWith("u_ask_add_bonus:")) {
+            if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "⛔ Admin access only!", show_alert: true });
             const targetUid = data.replace("u_ask_add_bonus:", "").trim();
             await userNotifyBot.answerCallbackQuery(query.id);
             return userNotifyBot.sendMessage(chatId,
@@ -4412,6 +4620,7 @@ userNotifyBot.on("callback_query", async (query) => {
         }
 
         if (data.startsWith("u_ask_sub_bonus:")) {
+            if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "⛔ Admin access only!", show_alert: true });
             const targetUid = data.replace("u_ask_sub_bonus:", "").trim();
             await userNotifyBot.answerCallbackQuery(query.id);
             return userNotifyBot.sendMessage(chatId,
@@ -4421,6 +4630,7 @@ userNotifyBot.on("callback_query", async (query) => {
         }
 
         if (data.startsWith("u_mod_star:")) {
+            if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "⛔ Admin access only!", show_alert: true });
             const parts = data.split(":");
             const targetUid = parts[1];
             const change = Number(parts[2]) || 0;
@@ -4457,6 +4667,7 @@ userNotifyBot.on("callback_query", async (query) => {
         }
 
         if (data.startsWith("u_refresh:")) {
+            if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "⛔ Admin access only!", show_alert: true });
             const targetUid = data.replace("u_refresh:", "").trim();
             const uSnap = await db.collection("users").doc(targetUid).get();
             if (uSnap.exists) {
@@ -4469,11 +4680,14 @@ userNotifyBot.on("callback_query", async (query) => {
                     reply_markup: card.reply_markup
                 });
             }
+            return userNotifyBot.answerCallbackQuery(query.id, { text: "User not found" });
         }
 
         if (data.startsWith("u_view:")) {
+            if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "⛔ Admin access only!", show_alert: true });
             const targetUid = data.replace("u_view:", "").trim();
             try {
+                await userNotifyBot.answerCallbackQuery(query.id);
                 const cfRes = await cfFetch(`${CF_API}/api/user/find?q=${encodeURIComponent(targetUid)}`);
                 const cfData = await cfRes.json();
                 const uObj = (cfData && cfData.ok && cfData.user) ? cfData.user : { uid: targetUid };
@@ -4489,6 +4703,7 @@ userNotifyBot.on("callback_query", async (query) => {
 
         // ---------------- ORDER MANAGEMENT CALLBACKS (Zero Lag) ----------------
         if (data.startsWith("ord_complete:")) {
+            if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "⛔ Admin access only!", show_alert: true });
             const orderId = data.replace("ord_complete:", "").trim();
             try {
                 let ordData = null;
@@ -4576,6 +4791,7 @@ userNotifyBot.on("callback_query", async (query) => {
         }
 
         if (data.startsWith("ord_refund:")) {
+            if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "⛔ Admin access only!", show_alert: true });
             const orderId = data.replace("ord_refund:", "").trim();
             try {
                 let ordData = null;
@@ -4611,6 +4827,7 @@ userNotifyBot.on("callback_query", async (query) => {
         }
 
         if (data.startsWith("ord_ask_code:")) {
+            if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "⛔ Admin access only!", show_alert: true });
             const orderId = data.replace("ord_ask_code:", "").trim();
             try {
                 const codePrompt = "🔑 আপনার ফোনের স্ক্রিনে ভেসে ওঠা জিমেইল সিকিউরিটি ভেরিফিকেশন কোড / ট্যাপ অনুমোদন করুন!";
@@ -4640,6 +4857,7 @@ userNotifyBot.on("callback_query", async (query) => {
         }
 
         if (data.startsWith("ord_ask_msg:")) {
+            if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "⛔ Admin access only!", show_alert: true });
             const orderId = data.replace("ord_ask_msg:", "").trim();
             await userNotifyBot.answerCallbackQuery(query.id);
             return userNotifyBot.sendMessage(chatId,
@@ -4651,6 +4869,7 @@ userNotifyBot.on("callback_query", async (query) => {
         }
 
         if (data.startsWith("ord_refresh:")) {
+            if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "⛔ Admin access only!", show_alert: true });
             const orderId = data.replace("ord_refresh:", "").trim();
             let ordData = null;
             const ordDoc = await db.collection("orders").doc(orderId).get();
@@ -4792,36 +5011,33 @@ userNotifyBot.on("callback_query", async (query) => {
             }).catch(() => {});
         }
 
-        if (data.startsWith("verify_ref:")) {
-            await userNotifyBot.answerCallbackQuery(query.id, { text: "ভেরিফিকেশন চেক হচ্ছে..." }).catch(() => {});
+        if (data === "ask_connect_web") {
+            await userNotifyBot.answerCallbackQuery(query.id).catch(() => {});
+            pendingWebConnect.set(userId, Date.now());
+            return userNotifyBot.sendMessage(chatId,
+                `🔗 <b>ওয়েব অ্যাকাউন্ট কানেক্ট করুন</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
+                `আপনার <b>PP QUEST</b> ওয়েবসাইটের <b>Gmail</b> অথবা <b>Profile > UID</b> লিখে পাঠান:\n\n` +
+                `<i>উদাহরণ: <code>example@gmail.com</code> অথবা আপনার UID</i>`,
+                { parse_mode: "HTML" }
+            );
+        }
 
+        if (data === "refresh_profile_view") {
+            await userNotifyBot.answerCallbackQuery(query.id, { text: "Loading Profile..." }).catch(() => {});
+            return sendFullUserProfile(chatId, userId, query.from);
+        }
+
+        if (data.startsWith("verify_ref:")) {
             const userRef = db.collection("tg_bot_users").doc(userId);
             const userSnap = await userRef.get().catch(() => null);
             const userData = (userSnap && userSnap.exists) ? userSnap.data() : {};
 
             if (userData.isVerified) {
+                await userNotifyBot.answerCallbackQuery(query.id, { text: "✅ ইতিমধ্যেই ভেরিফাইড!", show_alert: true }).catch(() => {});
                 return userNotifyBot.sendMessage(chatId, "✅ <b>আপনার অ্যাকাউন্ট ইতিমধ্যে সম্পূর্ণ ভেরিফাইড!</b>", {
                     parse_mode: "HTML",
                     reply_markup: getMainMenuReplyKeyboard(true, isBotAdmin(userId))
                 });
-            }
-
-            const isAllJoined = await checkUserMembership(userId);
-            if (!isAllJoined) {
-                return userNotifyBot.sendMessage(chatId,
-                    `❌ <b>আপনি এখনও চ্যানেলে জয়েন করেননি!</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
-                    `দয়া করে নিচের বাটনে চাপ দিয়ে আমাদের চ্যানেলে জয়েন করুন এবং এরপর ভেরিফাই করুন:\n` +
-                    `👉 <a href="${FOLDER_INVITE_LINK}">1-Click All Channels Folder</a>`,
-                    {
-                        parse_mode: "HTML",
-                        reply_markup: {
-                            inline_keyboard: [
-                                [{ text: "🚀 Join Channels (1-Click)", url: FOLDER_INVITE_LINK }],
-                                [{ text: "🔄 জয়েন করেছি, চেক করুন", callback_data: "recheck_channels" }]
-                            ]
-                        }
-                    }
-                );
             }
 
             // ১২ ঘণ্টার লকআউট চেক
@@ -4837,19 +5053,41 @@ userNotifyBot.on("callback_query", async (query) => {
                 }
             }
 
+            const isAllJoined = await checkUserMembership(userId);
+            if (!isAllJoined) {
+                await userNotifyBot.answerCallbackQuery(query.id, {
+                    text: "❌ দয়া করে সবগুলো চ্যানেল ও গ্রুপে জয়েন করুন!",
+                    show_alert: true
+                }).catch(() => {});
+                return userNotifyBot.sendMessage(chatId,
+                    `❌ <b>আপনি এখনও সবগুলো চ্যানেল বা গ্রুপে জয়েন করেননি!</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
+                    `দয়া করে নিচের বাটনে চাপ দিয়ে আমাদের ৫টি চ্যানেল ও গ্রুপে জয়েন করুন এবং এরপর ভেরিফাই করুন:\n` +
+                    `👉 <a href="${FOLDER_INVITE_LINK}">1-Click All Channels Folder</a>`,
+                    {
+                        parse_mode: "HTML",
+                        reply_markup: {
+                            inline_keyboard: [
+                                [{ text: "🚀 Join Channels (1-Click)", url: FOLDER_INVITE_LINK }],
+                                [{ text: "🔄 জয়েন করেছি, চেক করুন", callback_data: "recheck_channels" }]
+                            ]
+                        }
+                    }
+                );
+            }
+
             const dataParts = data.split(":");
             const passedInviterId = (dataParts[1] && dataParts[1] !== "none") ? dataParts[1].trim() : null;
             const targetInviterId = userData.inviterId || passedInviterId;
 
-            // ইনভাইটার আইডি সেভ করা
-            if (targetInviterId && targetInviterId !== userId) {
+            // ইনভাইটার আইডি সেভ করা (আগে থেকে না থাকলে)
+            if (targetInviterId && targetInviterId !== userId && !userData.inviterId) {
                 await userRef.set({
                     id: userId,
                     inviterId: targetInviterId
                 }, { merge: true });
             }
 
-            await userNotifyBot.answerCallbackQuery(query.id);
+            await userNotifyBot.answerCallbackQuery(query.id).catch(() => {});
 
             // যদি ফোন নম্বর আগেই শেয়ার করা থাকে, সরাসরি ক্যাপচা শুরু করবে
             if (userData.phone) {
@@ -4978,6 +5216,7 @@ userNotifyBot.on("callback_query", async (query) => {
                     isVerified: true,
                     verificationStage: "completed",
                     captchaLockedUntil: null,
+                    referralRewarded: true,
                     verifiedAt: admin.firestore.FieldValue.serverTimestamp()
                 }, { merge: true });
 
@@ -5005,7 +5244,7 @@ userNotifyBot.on("callback_query", async (query) => {
                 // ভেরিফাইড ইউজার মেনু কীবোর্ড সক্রিয় করা
                 userNotifyBot.sendMessage(chatId, "✅ <b>আপনার অ্যাকাউন্ট সফলভাবে ভেরিফাইড হয়েছে!</b>", {
                     parse_mode: "HTML",
-                    reply_markup: getMainMenuReplyKeyboard(true)
+                    reply_markup: getMainMenuReplyKeyboard(true, isBotAdmin(userId))
                 }).catch(() => {});
 
                 const successMsg = 
@@ -5037,9 +5276,9 @@ userNotifyBot.on("callback_query", async (query) => {
                     await userNotifyBot.sendMessage(chatId, successMsg, { parse_mode: "HTML", reply_markup: successKb });
                 }
 
-                // ৩. রেফারারকে বোনাস প্রদান (+০.৫ Coins ও +১ রেফারেল)
+                // ৩. রেফারারকে বোনাস প্রদান (+০.৫ Coins ও +১ রেফারেল — কেবল জীবনে ১ বার)
                 const targetInviterId = userData.inviterId;
-                if (targetInviterId && targetInviterId !== userId) {
+                if (targetInviterId && targetInviterId !== userId && !userData.referralRewarded) {
                     const bonusToAdd = (publicCache && publicCache.config && publicCache.config.tgRefBonus !== undefined)
                         ? Number(publicCache.config.tgRefBonus)
                         : 0.5;
@@ -5133,7 +5372,7 @@ userNotifyBot.on("callback_query", async (query) => {
             const isAllJoined = await checkUserMembership(userId);
             if (!isAllJoined) {
                 return userNotifyBot.answerCallbackQuery(query.id, {
-                    text: "❌ এখনও সবগুলো চ্যানেল বা গ্রুপে জয়েন পাওয়া যায়নি! দয়া করে ৩টিতেই জয়েন করে আবার চাপুন।",
+                    text: "❌ এখনও সবগুলো চ্যানেল বা গ্রুপে জয়েন পাওয়া যায়নি! সবগুলোতে জয়েন করে আবার চাপুন।",
                     show_alert: true
                 });
             }
@@ -5153,13 +5392,13 @@ userNotifyBot.on("callback_query", async (query) => {
                 if (lockMs > 0) {
                     const hoursLeft = Math.floor(lockMs / (1000 * 60 * 60));
                     const minsLeft = Math.ceil((lockMs % (1000 * 60 * 60)) / (1000 * 60));
-                    return userNotifyBot.sendMessage(chatId, `🚫 আপনার ভেরিফিকেশন ১২ ঘণ্টার জন্য লক! আর ${hoursLeft} ঘণ্টা ${minsLeft} মিনিট পর চেষ্টা করুন।`);
+                    return userNotifyBot.sendMessage(chatId, `🚫 <b>আপনার ভেরিফিকেশন ১২ ঘণ্টার জন্য লক!</b> আর ${hoursLeft} ঘণ্টা ${minsLeft} মিনিট পর চেষ্টা করুন।`, { parse_mode: "HTML" });
                 }
             }
 
             // কন্টাক্ট আগে থেকেই শেয়ার করা থাকলে সরাসরি ইমেজ ক্যাপচায় নিয়ে যাবে
             if (userData.phone) {
-                await userNotifyBot.sendMessage(chatId, "✅ <b>জয়েন নিশ্চিত হয়েছে!</b>\nএখন নিচের ছবিতে থাকা কোডটি ৩০ সেকেন্ডের মধ্যে লিখে ভেরিফাই সম্পন্ন করুন:");
+                await userNotifyBot.sendMessage(chatId, "✅ <b>জয়েন নিশ্চিত হয়েছে!</b>\nএখন নিচের ছবিতে থাকা কোডটি ৩০ সেকেন্ডের মধ্যে লিখে ভেরিফাই সম্পন্ন করুন:", { parse_mode: "HTML" });
                 return sendRandomCaptcha(chatId, userId, 1);
             }
 
@@ -5182,6 +5421,7 @@ userNotifyBot.on("callback_query", async (query) => {
         }
 
         if (data === "my_ref_info") {
+            await userNotifyBot.answerCallbackQuery(query.id).catch(() => {});
             const userName = `${query.from.first_name || ""} ${query.from.last_name || ""}`.trim();
             const userUsername = query.from.username ? `@${query.from.username}` : "";
             await sendReferralDashboard(chatId, userId, userName, userUsername, query.message ? query.message.message_id : null);
@@ -5190,6 +5430,11 @@ userNotifyBot.on("callback_query", async (query) => {
 
         // ---------------- DYNAMIC REDEEM CODE WITHDRAW HANDLER ----------------
         if (data === "withdraw_ref_code") {
+            if (global._pendingRefWithdrawals && global._pendingRefWithdrawals.has(userId)) {
+                return userNotifyBot.answerCallbackQuery(query.id, { text: "⏳ প্রসেস হচ্ছে, দয়া করে অপেক্ষা করুন...", show_alert: true });
+            }
+            if (!global._pendingRefWithdrawals) global._pendingRefWithdrawals = new Set();
+            global._pendingRefWithdrawals.add(userId);
             const uRef = db.collection("tg_bot_users").doc(userId);
             
             try {
@@ -5267,7 +5512,7 @@ userNotifyBot.on("callback_query", async (query) => {
                     `🔖 <b>আপনার রিডিম কোড:</b>\n<code>${codeGenerated}</code>\n\n` +
                     `👉 <b>ক্লেইম করার নিয়ম:</b>\n` +
                     `১. কোডটি কপি করতে কোডের ওপর চাপুন।\n` +
-                    `২. <b>PP MOD</b> অ্যাপ ওপেন করে <b>Profile > Redeem Code</b> বক্সে কোডটি পেস্ট করুন।\n` +
+                    `২. <b>PP QUEST</b> অ্যাপ ওপেন করে <b>Profile > Redeem Code</b> বক্সে কোডটি পেস্ট করুন।\n` +
                     `৩. সাথে সাথে আপনার ওয়ালেটে <b>${withdrawnAmount} PP Coins</b> যোগ হয়ে যাবে! 🚀\n` +
                     `━━━━━━━━━━━━━━━━━━━━━━`;
 
@@ -5287,11 +5532,14 @@ userNotifyBot.on("callback_query", async (query) => {
                     text: "⚠️ কোড তৈরিতে সমস্যা হয়েছে! আবার চেষ্টা করুন।",
                     show_alert: true
                 });
+            } finally {
+                if (global._pendingRefWithdrawals) global._pendingRefWithdrawals.delete(userId);
             }
         }
 
         // ---------------- LEADERBOARD HANDLER (ULTRA-FAST D1 - ZERO LAG) ----------------
         if (data === "show_leaderboard") {
+            await userNotifyBot.answerCallbackQuery(query.id).catch(() => {});
             await sendLeaderboard(chatId, userId, query.message ? query.message.message_id : null);
             return;
         }
@@ -5329,7 +5577,7 @@ function attachPrimeHandler(client, label) {
                                 || incomingText.includes("লিংক")
                                 || incomingText.includes("লেংক");
 
-            const LINK_REPLY_TEXT = `🔗 <b>PP MOD অফিশিয়াল ওয়েবসাইট লিংক:</b>\n\n` +
+            const LINK_REPLY_TEXT = `🔗 <b>PP QUEST অফিশিয়াল ওয়েবসাইট লিংক:</b>\n\n` +
                                    `আমাদের সমস্ত কোয়েস্ট ও সার্ভিস ব্যবহার করতে নিচের লিংকে ক্লিক করুন:\n` +
                                    `👉 <a href="https://ppmods.netlify.app/">https://ppmods.netlify.app/</a>\n\n` +
                                    `⚡ <i>মাত্র ৩ সেকেন্ডে প্লে পয়েন্ট টাস্ক সম্পন্ন করুন!</i> ✨`;
@@ -6039,7 +6287,7 @@ app.post("/api/tg/redeem-code-all", async (req, res) => {
     }
 });
 
-// ---------------- 10. USER NOTIFY HELPER (@Ppmod_bot) ----------------
+// ---------------- 10. USER NOTIFY HELPER (@ppquest_bot) ----------------
 function maskGmail(email) {
     const e = (email || "").toString().trim();
     if (!e || !e.includes("@")) return "use+++@gmail.com";
@@ -7489,7 +7737,7 @@ async function processNextQueueOrder() {
 // ---------------- 13. MASTER WORKER START ----------------
 let botModeCache;
 async function startMasterWorker() {
-    console.log("[MASTER INIT] Starting PP MOD Master Guardian...");
+    console.log("[MASTER INIT] Starting PP QUEST Master Guardian...");
 
     refreshTgAccountsCache().catch(() => {});
     initPrimeAutoResponder().catch(() => {});
