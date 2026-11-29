@@ -935,6 +935,7 @@ export default {
       if (path === "/api/push/latest" && request.method === "GET") {
         const sinceRaw = Number(url.searchParams.get("since") || 0);
         const reqUid = String(url.searchParams.get("uid") || "").trim();
+        const reqApp = String(url.searchParams.get("app") || "").trim().toLowerCase();
         const limitRaw = Math.min(10, Math.max(1, Number(url.searchParams.get("limit") || 5)));
         const now = Date.now();
         const cutoff = (sinceRaw > 0) ? sinceRaw : (now - 48 * 60 * 60 * 1000);
@@ -953,8 +954,14 @@ export default {
           }
           const filtered = _pushCacheData
             .filter(n => {
-              const tgt = String(n.target || "all");
-              const matchTarget = (tgt === "all") || (reqUid && tgt === reqUid);
+              const tgt = String(n.target || "all").trim();
+              const tgtLow = tgt.toLowerCase();
+              const matchTarget =
+                (tgtLow === "all" || tgtLow === "both" || tgtLow === "all_apps") ||
+                (tgtLow === "pp_cloud" && reqApp === "pp_cloud") ||
+                (tgtLow === "pp_quest" && (reqApp === "pp_quest" || !reqApp)) ||
+                (reqUid && tgt === reqUid) ||
+                (reqApp && reqUid && tgt === `${reqApp}:${reqUid}`);
               return matchTarget && Number(n.createdAt || 0) > cutoff;
             })
             .slice(0, limitRaw);
