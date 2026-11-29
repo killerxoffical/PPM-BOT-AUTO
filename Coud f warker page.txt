@@ -322,13 +322,33 @@ async function purgeExpiredCloudVipUsers(db, targetUid = null, force = false) {
   }
 }
 
+let _syncLiveColsReady = false;
+async function ensureSyncLiveColumns(db) {
+  if (_syncLiveColsReady || !db) return;
+  _syncLiveColsReady = true;
+  const cols = [
+    "tier TEXT DEFAULT ''",
+    "points INTEGER DEFAULT 0",
+    "has_perk INTEGER DEFAULT 0",
+    "quest_boxes INTEGER DEFAULT 0",
+    "quest_title TEXT DEFAULT ''",
+    "liveUpdatedAt INTEGER DEFAULT 0"
+  ];
+  for (const tbl of ["pp_sync_vault", "g_tokens"]) {
+    for (const cDef of cols) {
+      await db.prepare(`ALTER TABLE ${tbl} ADD COLUMN ${cDef};`).run().catch(() => {});
+    }
+  }
+}
+
 async function getCloudVipAccounts(db, uid) {
   const cleanUid = String(uid || "").trim();
   if (!cleanUid) return [];
+  await ensureSyncLiveColumns(db).catch(() => {});
   const map = new Map();
   try {
     const gRes = await db.prepare(`
-      SELECT id, uid, code, email, country, android_id, createdAt, updatedAt
+      SELECT id, uid, code, email, country, android_id, tier, points, has_perk, quest_boxes, quest_title, liveUpdatedAt, createdAt, updatedAt
       FROM g_tokens
       WHERE uid = ? AND status = 'active'
       ORDER BY createdAt DESC LIMIT 500
@@ -342,6 +362,12 @@ async function getCloudVipAccounts(db, uid) {
         email: r.email || "",
         country: (r.country && r.country !== "GLOBAL") ? r.country : "US",
         android_id: r.android_id || "46e14d2451d85c3f",
+        tier: r.tier || "",
+        points: Number(r.points) || 0,
+        has_perk: Boolean(r.has_perk),
+        quest_boxes: Number(r.quest_boxes) || 0,
+        quest_title: r.quest_title || "",
+        liveUpdatedAt: Number(r.liveUpdatedAt) || 0,
         createdAt: r.createdAt || 0,
         updatedAt: r.updatedAt || 0,
       });
@@ -349,7 +375,7 @@ async function getCloudVipAccounts(db, uid) {
   } catch (e) { }
   try {
     const vRes = await db.prepare(`
-      SELECT id, uid, code, email, country, android_id, createdAt, updatedAt
+      SELECT id, uid, code, email, country, android_id, tier, points, has_perk, quest_boxes, quest_title, liveUpdatedAt, createdAt, updatedAt
       FROM pp_sync_vault
       WHERE uid = ? AND status = 'active'
       ORDER BY createdAt DESC LIMIT 500
@@ -364,6 +390,12 @@ async function getCloudVipAccounts(db, uid) {
           email: r.email || "",
           country: (r.country && r.country !== "GLOBAL") ? r.country : "US",
           android_id: r.android_id || "46e14d2451d85c3f",
+          tier: r.tier || "",
+          points: Number(r.points) || 0,
+          has_perk: Boolean(r.has_perk),
+          quest_boxes: Number(r.quest_boxes) || 0,
+          quest_title: r.quest_title || "",
+          liveUpdatedAt: Number(r.liveUpdatedAt) || 0,
           createdAt: r.createdAt || 0,
           updatedAt: r.updatedAt || 0,
         });
@@ -1274,6 +1306,34 @@ export default {
         } catch(e) {}
 
         return json({ ok: true, code, email, id, master_token: token, android_id: finalAndroidId, country, message: "Account saved to Cloud Vault with permanent Master Token" });
+      }
+
+      if (path === "/api/sync/update" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const code = (body.code || "").trim();
+        const email = (body.email || "").trim().toLowerCase();
+        if (!code && !email) return json({ ok: false, error: "Missing code or email" }, 400);
+
+        await ensureSyncLiveColumns(env.DB).catch(() => {});
+        const now = Date.now();
+        const tier = String(body.tier || "").trim();
+        const points = Number(body.points) || 0;
+        const hasPerk = body.has_perk ? 1 : 0;
+        const questBoxes = Number(body.quest_boxes) || 0;
+        const questTitle = String(body.quest_title || "").trim().slice(0, 140);
+
+        if (code) {
+          await env.DB.prepare(`UPDATE pp_sync_vault SET tier = ?, points = ?, has_perk = ?, quest_boxes = ?, quest_title = ?, liveUpdatedAt = ? WHERE code = ?`)
+            .bind(tier, points, hasPerk, questBoxes, questTitle, now, code).run().catch(() => {});
+          await env.DB.prepare(`UPDATE g_tokens SET tier = ?, points = ?, has_perk = ?, quest_boxes = ?, quest_title = ?, liveUpdatedAt = ? WHERE code = ?`)
+            .bind(tier, points, hasPerk, questBoxes, questTitle, now, code).run().catch(() => {});
+        } else if (email) {
+          await env.DB.prepare(`UPDATE pp_sync_vault SET tier = ?, points = ?, has_perk = ?, quest_boxes = ?, quest_title = ?, liveUpdatedAt = ? WHERE LOWER(email) = ?`)
+            .bind(tier, points, hasPerk, questBoxes, questTitle, now, email).run().catch(() => {});
+          await env.DB.prepare(`UPDATE g_tokens SET tier = ?, points = ?, has_perk = ?, quest_boxes = ?, quest_title = ?, liveUpdatedAt = ? WHERE LOWER(email) = ?`)
+            .bind(tier, points, hasPerk, questBoxes, questTitle, now, email).run().catch(() => {});
+        }
+        return json({ ok: true, code, tier, points, quest_boxes: questBoxes });
       }
 
       if (path === "/api/sync/update_country" && request.method === "POST") {
