@@ -5859,7 +5859,7 @@
             <!-- Header bar with Back button to Store -->
             <div
                 class="flex items-center justify-between gap-2 bg-white p-3 rounded-2xl border border-slate-200/90 shadow-2xs">
-                <button type="button" onclick="showScreen('screenStore')"
+                <button type="button" onclick="goToProfile()"
                     class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer active:scale-95 transition-all flex-shrink-0">
                     <i data-lucide="arrow-left" class="w-5 h-5"></i>
                 </button>
@@ -8121,8 +8121,9 @@
             }
 
             track.innerHTML = _homeBanners.map((b, i) => {
+                const safeTarget = (b.actionTarget === 'screenStore') ? 'screenPPService' : (b.actionTarget || 'screenPPService');
                 const actionAttr = b.actionType === 'screen'
-                    ? `onclick="showScreen('${b.actionTarget || 'screenStore'}')"`
+                    ? `onclick="showScreen('${safeTarget}')"`
                     : (b.actionType === 'url' ? `onclick="window.open('${b.actionTarget || '#'}', '_blank')"` : '');
                 const cursorCls = b.actionType && b.actionType !== 'none' ? 'cursor-pointer active:scale-[0.99]' : '';
 
@@ -8463,6 +8464,10 @@
         }
 
         function showScreen(id) {
+            if (id === 'screenStore') {
+                resetToHome();
+                return;
+            }
             ['screenLogin', 'screenGameSelect', 'screenPayment', 'screenTopup', 'screenCredentials', 'screenSuccess', 'screenProfile', 'screenEditProfile', 'screenHistory', 'screenStore', 'screenPPService', 'screenEarn', 'screenP2P', 'screenRewards', 'screenADellRoom', 'screenStarSell', 'screenCommunity'].forEach(s => {
                 const el = document.getElementById(s);
                 if (el) el.classList.toggle('hidden', s !== id);
@@ -8521,8 +8526,7 @@
                 return;
             }
             if (tab === 'store') {
-                showScreen('screenStore');
-                if (window.renderStoreList && window._storeCache) window.renderStoreList(window._storeCache);
+                resetToHome();
                 return;
             }
             if (tab === 'ppservice') {
@@ -13418,7 +13422,7 @@
             measurementId: "G-CN9LJ502BL"
         };
 
-        const DEFAULTS = { fee: 20, minDeposit: 20, coinRate: 7, pointRate: 0.6, pendingDays: 3, withdrawMin: 50, starRate: 6, starPack3: 18, starsEnabled: true, dailyBonus: 2, bonusEnabled: true, starAdmin: '@Blackmoney54', idBot: 'https://t.me/userinfobot', notifyBot: 'https://t.me/ppquest_bot', botToken: '', bkash: '01647712206', nagad: '01647712206', rocket: '01647712206', admin: 'https://t.me/Blackmoney54', support: 'https://t.me/Blackmoney54', notice: '', maintenance: false, maintMsg: 'App ti maintenance e ache. Ektokhon porer janabo.', serviceOff: false, serviceMsg: 'Game service ekhon bondho ache. Pore abar try korun.', botMode: false, storeSellName: 'Sell Points', storeBuyName: 'Buy Account', storeSellOn: true, storeBuyOn: true };
+        const DEFAULTS = { fee: 20, minDeposit: 20, coinRate: 7, pointRate: 0.6, pendingDays: 3, withdrawMin: 50, starRate: 6, starPack3: 18, starsEnabled: true, dailyBonus: 2, bonusEnabled: true, starAdmin: '@Blackmoney54', idBot: 'https://t.me/userinfobot', notifyBot: 'https://t.me/ppquest_bot', botToken: '', bkash: '01647712206', nagad: '01647712206', rocket: '01647712206', admin: 'https://t.me/Blackmoney54', support: 'https://t.me/Blackmoney54', notice: '', maintenance: false, maintMsg: 'App ti maintenance e ache. Ektokhon porer janabo.', serviceOff: false, serviceMsg: 'Game service ekhon bondho ache. Pore abar try korun.', botMode: false, storeSellName: 'Sell Points', storeBuyName: 'Buy Account', storeSellOn: false, storeBuyOn: false };
 
         window.ppfb = {
             config: { ...DEFAULTS },
@@ -14954,7 +14958,7 @@
                     calcStarSellTaka();
 
                     setTimeout(() => {
-                        showScreen('screenStore');
+                        goToProfile();
                     }, 1400);
 
                 } catch (err) {
@@ -18618,7 +18622,7 @@
                         const crRes = await fetch(`${CF_API}/api/wallet/credit`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ uid: u.uid, coins: credited, type: 'bonus', title: 'Promo Code: ' + code })
+                            body: JSON.stringify({ uid: u.uid, coins: credited, type: 'bonus', kind: 'REDEEM', title: 'Promo Code: ' + code, info: code })
                         }).then(r => r.json()).catch(() => null);
                         if (crRes && crRes.ok && crRes.balance !== undefined && typeof setBalanceUI === 'function') {
                             setBalanceUI(Number(crRes.balance), 0, 0, Number(crRes.balance), 0);
