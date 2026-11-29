@@ -1718,7 +1718,10 @@ const DEFAULT_API_ID = 39447470;
 const DEFAULT_API_HASH = "eb7cac1c8ad9935d4b208dc0da076d8c";
 const TARGET_BOT = process.env.TARGET_BOT || "PlayQuestHelperBot";
 
-const USER_NOTIFY_BOT_TOKEN = process.env.USER_NOTIFY_BOT_TOKEN || "9167796298:AAFx9ul92fQuKZ_INJO7Kas-rO2npWyry8Q";
+const _rawEnvBotToken = (process.env.USER_NOTIFY_BOT_TOKEN || "").trim();
+const USER_NOTIFY_BOT_TOKEN = (_rawEnvBotToken && !_rawEnvBotToken.startsWith("8906230491:"))
+    ? _rawEnvBotToken
+    : "9167796298:AAFx9ul92fQuKZ_INJO7Kas-rO2npWyry8Q";
 const ORDER_LOG_CHANNEL = process.env.ORDER_LOG_CHANNEL || "@ppmododderlog";
 
 // 409 Conflict প্রতিরোধে safe polling
