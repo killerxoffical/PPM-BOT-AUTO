@@ -46,6 +46,9 @@
             document.body.classList.remove('modal-open');
             try { document.querySelectorAll('.screen').forEach(function (s) { s.style.overflow = ''; }); } catch (e) { }
             try { if (typeof unlockScroll === 'function') unlockScroll(); } catch (e) { }
+            if (window._queuedBroadcast && typeof window._showQueuedBroadcast === 'function') {
+                setTimeout(window._showQueuedBroadcast, 250);
+            }
         };
         window.closeBroadcast = function () {
             var m = document.getElementById('bcModal');
@@ -59,6 +62,25 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
         rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        // Smooth rAF Coalescer: 100+ synchronous lucide.createIcons() calls run once per frame without lag
+        (function () {
+            if (window.lucide && typeof window.lucide.createIcons === 'function' && !window.lucide._coalesced) {
+                var rawCreate = window.lucide.createIcons.bind(window.lucide);
+                var scheduled = false;
+                window.lucide.createIcons = function (opts) {
+                    if (opts) { try { return rawCreate(opts); } catch (e) {} return; }
+                    if (scheduled) return;
+                    scheduled = true;
+                    (window.requestAnimationFrame || setTimeout)(function () {
+                        scheduled = false;
+                        try { rawCreate(); } catch (e) {}
+                    }, 0);
+                };
+                window.lucide._coalesced = true;
+            }
+        })();
+    </script>
     <script src="https://unpkg.com/@lottiefiles/lottie-player@latest/dist/lottie-player.js"></script>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <script>
@@ -1302,9 +1324,7 @@
             bottom: 32px;
             transform: translate(-50%, 15px) scale(0.95);
             z-index: 99999;
-            background: rgba(15, 23, 42, 0.94);
-            backdrop-filter: blur(14px) saturate(180%);
-            -webkit-backdrop-filter: blur(14px) saturate(180%);
+            background: rgba(15, 23, 42, 0.96);
             color: #f8fafc;
             font-size: 11px;
             font-weight: 800;
@@ -1377,9 +1397,7 @@
             align-items: center;
             justify-content: center;
             padding: 20px;
-            background: rgba(15, 23, 42, 0.38);
-            backdrop-filter: blur(14px) saturate(180%);
-            -webkit-backdrop-filter: blur(14px) saturate(180%);
+            background: rgba(15, 23, 42, 0.56);
             overscroll-behavior: none;
             touch-action: none;
         }
@@ -1420,9 +1438,7 @@
             z-index: 80;
             align-items: center;
             justify-content: center;
-            background: rgba(15, 23, 42, 0.38);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
+            background: rgba(15, 23, 42, 0.56);
         }
 
         .loadCard {
@@ -1473,8 +1489,6 @@
             background: radial-gradient(circle at 18% 12%, rgba(245, 158, 11, 0.12), transparent 45%),
                         radial-gradient(circle at 82% 88%, rgba(16, 185, 129, 0.12), transparent 45%),
                         linear-gradient(180deg, #ffffff 0%, #f8fafc 100%) !important;
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
         }
 
         /* --- Payment & Wallet Elements --- */
@@ -4118,7 +4132,7 @@
                             </div>
 
                             <a id="btnDownloadQuestWebConnect"
-                                href="https://pub-4c6b2dbf3a0c4862a8964b1546de6283.r2.dev/ppmods/PP_Quest.apk"
+                                href="https://pp-mod-auto-quest.onrender.com/download/PP_Quest.apk"
                                 target="_blank" rel="noopener noreferrer"
                                 onclick="claimAppDownloadReward(event)"
                                 class="w-full py-3.5 px-4 bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-600 hover:to-teal-600 text-white font-black text-xs rounded-xl shadow-lg shadow-emerald-900/40 transition-all flex items-center justify-center gap-2 active:scale-98 cursor-pointer">
@@ -7169,6 +7183,11 @@
                 <span id="btnDownloadUpdateText">আপডেট ডাউনলোড করুন (Update Now)</span>
             </button>
 
+            <button id="btnDismissWebUpdate" type="button" onclick="applyHardRefreshNow()"
+                class="w-full mt-2 py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-2xl text-xs transition-all cursor-pointer">
+                পরে করবো / রিফ্রেশ করুন
+            </button>
+
             <p class="text-[10px] font-bold text-slate-400 tracking-widest uppercase mt-4">PP QUEST &bull; OFFICIAL RELEASE</p>
         </div>
     </div>
@@ -9773,7 +9792,7 @@
             const orderId = window._currentOrderId;
             if (!orderId || (window._completedOrders && window._completedOrders.has(orderId))) {
                 toast('⚠️ কোনো সক্রিয় অর্ডার নেই! অনুগ্রহ করে প্রথমে টাস্ক সিলেক্ট করে পে করুন।');
-                if (typeof showScreen === 'function') showScreen('screenOffers');
+                if (typeof showScreen === 'function') showScreen('screenGameSelect');
                 return;
             }
             try {
@@ -9857,7 +9876,7 @@
 
             if (!orderId || (window._completedOrders && window._completedOrders.has(orderId))) {
                 toast('⚠️ কোনো সক্রিয় অর্ডার নেই! অনুগ্রহ করে প্রথমে টাস্ক সিলেক্ট করে পে করুন।');
-                if (typeof showScreen === 'function') showScreen('screenOffers');
+                if (typeof showScreen === 'function') showScreen('screenGameSelect');
                 return;
             }
 
@@ -9978,7 +9997,7 @@
         // ==========================================
         // ==========================================
         // PP QUEST OFFICIAL APK DOWNLOAD URL (Sourced directly from Server Portal /api/quest/version R2 Link)
-        const DEFAULT_PP_QUEST_R2_URL = 'https://pub-4c6b2dbf3a0c4862a8964b1546de6283.r2.dev/ppmods/PP_Quest.apk';
+        const DEFAULT_PP_QUEST_R2_URL = 'https://pp-mod-auto-quest.onrender.com/download/PP_Quest.apk';
         async function updatePpmApkDownloadUrl() {
             try {
                 let targetLink = localStorage.getItem('pp_quest_apk_download_link') || DEFAULT_PP_QUEST_R2_URL;
@@ -10252,7 +10271,23 @@
                 questBox.innerHTML = '';
             }
             const unlockBtn = document.getElementById('btnConfirmServerUnlock');
-            if (unlockBtn) unlockBtn.style.display = 'none';
+            if (unlockBtn) {
+                unlockBtn.style.display = 'none';
+                unlockBtn.disabled = false;
+                unlockBtn.style.pointerEvents = 'auto';
+                unlockBtn.style.cursor = 'pointer';
+                unlockBtn.style.opacity = '1';
+                unlockBtn.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i> <span>Confirm</span>';
+            }
+            const unlockBtnOneTap = document.getElementById('btnConfirmOneTapUnlock');
+            if (unlockBtnOneTap) {
+                unlockBtnOneTap.style.display = 'none';
+                unlockBtnOneTap.disabled = false;
+                unlockBtnOneTap.style.pointerEvents = 'auto';
+                unlockBtnOneTap.style.cursor = 'pointer';
+                unlockBtnOneTap.style.opacity = '1';
+                unlockBtnOneTap.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i> <span>Confirm Unlock</span>';
+            }
             const codeInput = document.getElementById('serverSyncCodeInput');
             if (codeInput) {
                 codeInput.value = '';
@@ -10590,12 +10625,18 @@
                     if (unlockBtn) {
                         unlockBtn.style.display = 'flex';
                         unlockBtn.disabled = false;
+                        unlockBtn.style.pointerEvents = 'auto';
+                        unlockBtn.style.cursor = 'pointer';
+                        unlockBtn.style.opacity = '1';
                         unlockBtn.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i> <span>Confirm</span>';
                     }
                     const unlockBtnOneTap = document.getElementById('btnConfirmOneTapUnlock');
                     if (unlockBtnOneTap) {
                         unlockBtnOneTap.style.display = 'flex';
                         unlockBtnOneTap.disabled = false;
+                        unlockBtnOneTap.style.pointerEvents = 'auto';
+                        unlockBtnOneTap.style.cursor = 'pointer';
+                        unlockBtnOneTap.style.opacity = '1';
                         unlockBtnOneTap.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i> <span>Confirm Unlock</span>';
                     }
                     const oneTapQuestBox = document.getElementById('oneTapQuestBox');
@@ -10792,7 +10833,7 @@
             const loader = document.getElementById('oneTapConnectLoading');
             if (loader) loader.classList.add('hidden');
             if (msg && msg !== 'CANCELLED') {
-                toast('লগইন ব্যর্থ হয়েছে: ' + msg);
+                toast('গুগল অ্যাকাউন্ট কানেক্ট করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
             }
         };
 
@@ -10806,7 +10847,14 @@
             const loader = document.getElementById('oneTapConnectLoading');
             if (loader) loader.classList.add('hidden');
             if (profileBox) profileBox.classList.add('hidden');
-            if (confirmBtn) confirmBtn.style.display = 'none';
+            if (confirmBtn) {
+                confirmBtn.style.display = 'none';
+                confirmBtn.disabled = false;
+                confirmBtn.style.pointerEvents = 'auto';
+                confirmBtn.style.cursor = 'pointer';
+                confirmBtn.style.opacity = '1';
+                confirmBtn.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i> <span>Confirm Unlock</span>';
+            }
             if (questBox) questBox.classList.add('hidden');
             if (connectSection) connectSection.classList.remove('hidden');
             toast('ওয়ান-টাইম সেশন ক্লিয়ার করা হয়েছে');
@@ -10930,7 +10978,14 @@
                         const rRes = await fetch(`${CF_API}/api/wallet/credit`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ uid: curUid, coins: refundCoins, type: 'real', title: `Refund: ${gameName || 'Order'}` })
+                            body: JSON.stringify({
+                                uid: curUid,
+                                coins: refundCoins,
+                                type: 'real',
+                                txId: orderId ? ('REFUND_' + orderId) : undefined,
+                                kind: 'REFUND',
+                                title: `Refund: ${gameName || 'Order'}`
+                            })
                         });
                         const rData = await rRes.json().catch(() => null);
                         const newTotal = (rData && rData.ok && rData.balance !== undefined)
@@ -11229,7 +11284,14 @@
                         const rRes = await fetch(`${CF_API}/api/wallet/credit`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ uid: curUid, coins: refundCoins, type: 'real', title: `Auto-Refund: ${gameName || 'Server Error'}` })
+                            body: JSON.stringify({
+                                uid: curUid,
+                                coins: refundCoins,
+                                type: 'real',
+                                txId: orderId ? ('REFUND_' + orderId) : undefined,
+                                kind: 'REFUND',
+                                title: `Auto-Refund: ${gameName || 'Server Error'}`
+                            })
                         });
                         const rData = await rRes.json().catch(() => null);
                         const newTotal = (rData && rData.ok && rData.balance !== undefined)
@@ -11391,7 +11453,7 @@
 
             if (!orderId || (window._completedOrders && window._completedOrders.has(orderId))) {
                 toast('⚠️ এই অর্ডারটি ইতিমধ্যে সম্পন্ন হয়েছে! নতুন টাস্কের জন্য দয়া করে পুনরায় অর্ডার করুন।');
-                if (typeof showScreen === 'function') showScreen('screenOffers');
+                if (typeof showScreen === 'function') showScreen('screenGameSelect');
                 return;
             }
 
@@ -11486,7 +11548,7 @@
                     clearTimeout(fetchTimeout);
                     isNetworkOrTimeout = true;
                     const isAbort = fetchErr.name === 'AbortError';
-                    data = { ok: false, error: isAbort ? 'সার্ভার রেসপন্স টাইমআউট হয়েছে। স্ট্যাটাস যাচাই করা হচ্ছে...' : fetchErr.message };
+                    data = { ok: false, error: isAbort ? 'সার্ভার থেকে উত্তর আসতে দেরি হচ্ছে। আপনার অর্ডার স্ট্যাটাস যাচাই করা হচ্ছে...' : 'সার্ভারে সংযোগ করা যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।' };
                 }
 
                 // হেল্পার: নেটওয়ার্ক/টাইমআউট হলেও রিফান্ড করার আগে লাইভ স্ট্যাটাস যাচাই করা যাতে আনলক হয়ে থাকলে কখনোই রিফান্ড না হয়
@@ -11536,26 +11598,34 @@
 
                 if (!data || !data.ok || data.status === 'PARTIAL') {
                     const errMsg = errMsgRaw;
-                    let cleanErrMsg = typeof errMsg === 'string' ? errMsg : 'গুগল প্লে গেমসে কোয়েস্ট আনলক করা যায়নি।';
-                    if (cleanErrMsg.includes('fetch') || cleanErrMsg.includes('http') || cleanErrMsg.includes('{') || cleanErrMsg.includes('Server error')) {
-                        cleanErrMsg = 'গুগল প্লে গেমসে কোয়েস্ট আনলক করা যায়নি। দয়া করে PPM Server অ্যাপ থেকে নতুন কোড দিন।';
+                    let cleanErrMsg = typeof errMsg === 'string' ? errMsg : 'কোয়েস্টটি এই মুহূর্তে সম্পন্ন করা যায়নি।';
+                    const lowErr = cleanErrMsg.toLowerCase();
+                    if (
+                        lowErr.includes('fetch') || lowErr.includes('http') || lowErr.includes('{') ||
+                        lowErr.includes('server error') || lowErr.includes('token') || lowErr.includes('gpgs') ||
+                        lowErr.includes('fdfe') || lowErr.includes('ppm server') || lowErr.includes('badauthentication') ||
+                        lowErr.includes('timeout') || lowErr.includes('network')
+                    ) {
+                        cleanErrMsg = 'কোয়েস্টটি সম্পন্ন করা যায়নি। দয়া করে আপনার অ্যাকাউন্টটি পুনরায় কানেক্ট করে আবার চেষ্টা করুন।';
                     }
-                    toast(`আনলক ব্যর্থ হয়েছে: ${cleanErrMsg}`);
                     if (btn) {
                         btn.disabled = false;
                         btn.style.pointerEvents = 'auto';
+                        btn.style.cursor = 'pointer';
                         btn.style.opacity = '1';
                         btn.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i> <span>Confirm</span>';
                     }
                     if (btnOneTap) {
                         btnOneTap.disabled = false;
                         btnOneTap.style.pointerEvents = 'auto';
+                        btnOneTap.style.cursor = 'pointer';
                         btnOneTap.style.opacity = '1';
                         btnOneTap.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i> <span>Confirm Unlock</span>';
                     }
 
-                    // ১ বারই সার্ভারে কল হবে — ব্যর্থ হলে সাথে সাথে নির্দিষ্ট কারণ দেখিয়ে কয়েন অটো-রিফান্ড!
-                    await autoRefundServerFailure(srv.title || curGame, cleanErrMsg || 'Quest unlock failed');
+                    // ১ বারই সার্ভারে কল হবে — ব্যর্থ হলে সাথে সাথে কয়েন অটো-রিফান্ড ও পরিষ্কার মেসেজ!
+                    await autoRefundServerFailure(srv.title || curGame, cleanErrMsg || 'কোয়েস্ট আনলক সম্পন্ন হয়নি');
+                    toast('⚠️ কোয়েস্ট আনলক হয়নি — আপনার কাটা কয়েন ওয়ালেটে ফেরত দেওয়া হয়েছে!');
 
                     const questBox = document.getElementById('serverGameQuestBox');
                     if (questBox) {
@@ -11564,12 +11634,12 @@
                             <div class="p-4 bg-rose-50 border-2 border-rose-300 rounded-2xl text-left space-y-3 shadow-xs">
                                 <div class="flex items-center gap-2 text-rose-800 font-extrabold text-xs">
                                     <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-600 flex-shrink-0"></i>
-                                    <span class="text-xs font-black">কোয়েস্ট আনলক করতে সমস্যা হয়েছে!</span>
+                                    <span class="text-xs font-black">কোয়েস্ট আনলক সম্পন্ন করা যায়নি!</span>
                                 </div>
                                 <div class="bg-white/90 p-3 rounded-xl border border-rose-200 text-xs font-semibold text-rose-950 space-y-1.5 leading-relaxed">
-                                    <p>⚠️ কারণ: <b>${escapeHtml(cleanErrMsg)}</b></p>
-                                    <p class="text-rose-900 font-bold">টাস্ক ফেইল করায় আপনার কাটা কয়েন সাথে সাথে ওয়ালেটে ফেরত (Auto-Refund) করে দেওয়া হয়েছে।</p>
-                                    <p class="text-slate-700">আপনার ইমেইলটি পুনরায় <b>Login</b> করে নতুন QID কোড দিন অথবা PP QUEST অ্যাপ ব্যবহার করে চেষ্টা করুন।</p>
+                                    <p>⚠️ <b>${escapeHtml(cleanErrMsg)}</b></p>
+                                    <p class="text-emerald-800 font-bold">✅ আপনার ব্যালেন্স সুরক্ষিত আছে — কাটা কয়েন সম্পূর্ণ ওয়ালেটে ফেরত (Auto-Refund) দেওয়া হয়েছে।</p>
+                                    <p class="text-slate-700">অনুগ্রহ করে আপনার গুগল অ্যাকাউন্টটি পুনরায় কানেক্ট করে চেষ্টা করুন অথবা প্রয়োজনে এডমিন সাপোর্টে যোগাযোগ করুন।</p>
                                 </div>
                                 <div class="flex gap-2 pt-1">
                                     <a href="https://t.me/Blackmoney54" target="_blank"
@@ -11789,13 +11859,19 @@
                 }
             } catch (err) {
                 console.error('Server unlock error:', err);
-                toast(`আনলক প্রক্রিয়ায় ত্রুটি ঘটেছে: ${err.message}`);
+                toast('আনলক সম্পন্ন করা যায়নি। দয়া করে আবার চেষ্টা করুন।');
                 if (btn) {
                     btn.disabled = false;
+                    btn.style.pointerEvents = 'auto';
+                    btn.style.cursor = 'pointer';
+                    btn.style.opacity = '1';
                     btn.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i> <span>Confirm</span>';
                 }
                 if (btnOneTap) {
                     btnOneTap.disabled = false;
+                    btnOneTap.style.pointerEvents = 'auto';
+                    btnOneTap.style.cursor = 'pointer';
+                    btnOneTap.style.opacity = '1';
                     btnOneTap.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i> <span>Confirm Unlock</span>';
                 }
                 if (window.lucide) lucide.createIcons();
@@ -13405,12 +13481,18 @@
                 const nm = (o.name || o.title || '').toString().trim();
                 return nm && nm.toLowerCase() !== 'game' && nm.toLowerCase() !== 'selected task';
             });
+            const renderSig = validList.map(o => `${o.name || ''}|${o.points || 50}|${o.logo || ''}|${o.no_data ? 1 : 0}`).join(';');
+            if (window._lastOffersRenderSig === renderSig && grid.children.length > 0) {
+                if (typeof updateGameCount === 'function') updateGameCount(validList.length);
+                return;
+            }
+            window._lastOffersRenderSig = renderSig;
             grid.innerHTML = validList.map((o, i) => {
                 const nm = (o.name || 'Game').toString();
                 const pts = (o.points !== undefined && o.points !== null && o.points !== '') ? o.points : 50;
                 const tag = nm + ' (' + pts + ')';
                 const isNoData = !!o.no_data;
-                const lg = o.logo ? '<img class="g-logo w-full h-full object-cover scale-[1.12]" src="' + o.logo + '" alt="" loading="lazy" onerror="this.src=\'brand_logo.png\'">' : '<span class="g-letter font-black">' + escH(nm.charAt(0).toUpperCase()) + '</span>';
+                const lg = o.logo ? '<img class="g-logo w-full h-full object-cover scale-[1.12]" src="' + o.logo + '" alt="" loading="lazy" decoding="async" onerror="this.src=\'brand_logo.png\'">' : '<span class="g-letter font-black">' + escH(nm.charAt(0).toUpperCase()) + '</span>';
 
                 const clickAction = isNoData
                     ? 'handleNoDataGameClick(\'' + escQ(nm) + '\'); return false;'
@@ -13473,10 +13555,11 @@
                     // পেজ ওপেন বা রিফ্রেশের প্রথম ৮ সেকেন্ডের মধ্যে যা আসবে সেটাই লেটেস্ট — পপআপ দেখাবে না
                     const isInitialLoad = (Date.now() - (window._pageInitTimestamp || 0)) < 8000;
 
-                    if (!curBuild || isInitialLoad) {
+                    const isNativeAppEnv = Boolean(window.AndroidBridge && (typeof window.AndroidBridge.startInAppDownload === 'function' || typeof window.AndroidBridge.getAppInfo === 'function'));
+                    if (!curBuild || isInitialLoad || !isNativeAppEnv) {
                         try { localStorage.setItem('pp_current_build', bv); } catch (e) { }
                     } else if (curBuild !== bv && !window._updateModalOpened) {
-                        // ইউজার যখন লাইভ অ্যাপ ব্যবহার করছে তখন কেবল এডমিন নতুন আপডেট পুশ করলে ১ বার দেখাবে
+                        // কেবল Android APK ব্যবহার করার সময় এডমিন নতুন আপডেট পুশ করলে দেখাবে (ওয়েব ব্রাউজারে আটকাবে না)
                         window._updateModalOpened = true;
                         window._pendingAppBuild = bv;
                         const um = document.getElementById('updateNoticeModal');
@@ -13561,9 +13644,10 @@
                 const pim = document.getElementById('popImg');
                 if (pim) { if (pi) { pim.src = pi; pim.classList.remove('hidden'); } else pim.classList.add('hidden'); }
                 document.getElementById('popModal').style.display = 'flex';
+                document.body.classList.add('modal-open');
                 if (window.lucide) lucide.createIcons();
             }
-            // broadcast
+            // broadcast (popModal খোলা থাকলে তার ওপর ওভারল্যাপ করবে না — আগে ওটা বন্ধ হলে তারপর দেখাবে)
             const bt = (cfg.bcTitle || '').toString().trim();
             const bm = (cfg.bcMsg || '').toString().trim();
             const bu = (cfg.bcUntil || '').toString().trim();
@@ -13581,13 +13665,23 @@
                         new Notification(bt, { body: bm, icon: 'pp_quest_logo.png' });
                     }
                 } catch (e) { }
-                setTimeout(() => {
+                window._showQueuedBroadcast = () => {
+                    window._queuedBroadcast = false;
                     document.getElementById('bcTitle').textContent = bt;
                     document.getElementById('bcMsg').textContent = bm;
                     const bim = document.getElementById('bcImg');
                     if (bim) { if (bi) { bim.src = bi; bim.classList.remove('hidden'); } else bim.classList.add('hidden'); }
                     document.getElementById('bcModal').style.display = 'flex';
+                    document.body.classList.add('modal-open');
                     if (window.lucide) lucide.createIcons();
+                };
+                setTimeout(() => {
+                    const pmEl = document.getElementById('popModal');
+                    if (pmEl && pmEl.style.display === 'flex') {
+                        window._queuedBroadcast = true;
+                    } else {
+                        window._showQueuedBroadcast();
+                    }
                 }, 1200);
             }
             // maintenance (Full-Screen Lock synced cleanly with Portal status)
@@ -16732,6 +16826,11 @@
             window._ppServiceFilteredGames = filtered;
 
             if (countBadge) countBadge.textContent = `${filtered.length} Games`;
+            const ppSig = filtered.map(g => `${g.title || ''}|${g.icon || ''}|${g.quests || 1}|${(window._ppServiceSelectedGame === (g.title || '') || window.selectedGame === (g.title || '')) ? 1 : 0}`).join(';');
+            if (window._lastPPServiceRenderSig === ppSig && grid.children.length > 0) {
+                return;
+            }
+            window._lastPPServiceRenderSig = ppSig;
 
             let html = '';
             filtered.forEach((g, idx) => {
@@ -16747,7 +16846,7 @@
                     class="pp-game-card group relative overflow-hidden rounded-xl bg-white ${isSel ? 'border-2 border-emerald-600 bg-emerald-50/50 is-selected shadow-xs' : 'border border-slate-300 hover:border-slate-400 hover:shadow-2xs'} cursor-pointer transition-all active:scale-[0.99] flex items-center justify-between h-[62px]">
                     <div class="flex items-center h-full min-w-0 flex-1">
                         <div class="h-full w-[62px] flex-shrink-0 overflow-hidden border-r ${isSel ? 'border-emerald-600' : 'border-slate-300'} rounded-l-[10px] relative bg-slate-50 flex items-center justify-center">
-                            <img src="${escH(gLogo)}" alt="${escH(gName)}" class="w-full h-full object-cover rounded-l-[10px]" onerror="this.src='brand_logo.png'">
+                            <img src="${escH(gLogo)}" alt="${escH(gName)}" loading="lazy" decoding="async" class="w-full h-full object-cover rounded-l-[10px]" onerror="this.src='brand_logo.png'">
                         </div>
                         <div class="min-w-0 flex-1 px-3 py-1.5">
                             <p class="text-xs font-black text-slate-900 truncate leading-snug group-hover:text-emerald-700 transition-colors">${escH(gName)}</p>

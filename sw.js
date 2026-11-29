@@ -1,5 +1,5 @@
 // PP QUEST Web — Smart Stale-While-Revalidate Image & Static Asset Cache Service Worker
-const IMG_CACHE = 'pp-quest-img-swr-v1';
+const IMG_CACHE = 'pp-quest-img-swr-v2';
 
 const CACHEABLE_IMAGE_HOSTS = [
   'mzstatic.com',
@@ -13,7 +13,9 @@ const CACHEABLE_IMAGE_HOSTS = [
   'postimg.cc',
   'cloudinary.com',
   'upload.wikimedia.org',
-  'ui-avatars.com'
+  'ui-avatars.com',
+  'fonts.googleapis.com',
+  'fonts.gstatic.com'
 ];
 
 const NEVER_CACHE_HOSTS = [
@@ -30,8 +32,9 @@ function isCacheableImage(urlObj, req) {
   for (let i = 0; i < NEVER_CACHE_HOSTS.length; i++) {
     if (href.includes(NEVER_CACHE_HOSTS[i])) return false;
   }
-  if (req.destination === 'image') return true;
+  if (req.destination === 'image' || req.destination === 'font') return true;
   const host = urlObj.hostname.toLowerCase();
+  if (host === 'unpkg.com' && href.includes('lucide')) return true;
   for (let i = 0; i < CACHEABLE_IMAGE_HOSTS.length; i++) {
     if (host.includes(CACHEABLE_IMAGE_HOSTS[i])) return true;
   }
@@ -46,7 +49,11 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(IMG_CACHE).then((cache) =>
-      cache.addAll(['pp_quest_logo.png', 'PPCOIN.png', 'brand_logo.png', 'fb.png', 'hd.png']).catch(() => {})
+      cache.addAll([
+        'pp_quest_logo.png', 'PPCOIN.png', 'brand_logo.png',
+        'pp_logo.png', 'quest.png', 'level.png', 'pp_cloud_banner.png',
+        'fb.png', 'hd.png'
+      ]).catch(() => {})
     )
   );
 });

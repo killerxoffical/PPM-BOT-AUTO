@@ -759,7 +759,15 @@ app.post("/api/gateway/sms", async (req, res) => {
             }
 
             if (Number(depData.amount) === Number(parsed.amount)) {
-                await approveDepositSafe(depDoc.id, depData, parsed.amount, cfg.coinRate || 7);
+                if (activeTrxLocks.has(cleanTrx)) {
+                    return res.json({ ok: true, matched: true, autoApproved: false, note: "Verification already running" });
+                }
+                activeTrxLocks.add(cleanTrx);
+                try {
+                    await approveDepositSafe(depDoc.id, depData, parsed.amount, cfg.coinRate || 7);
+                } finally {
+                    activeTrxLocks.delete(cleanTrx);
+                }
                 return res.json({ ok: true, matched: true, autoApproved: true, depId: depDoc.id });
             } else {
                 await db.collection("deposits").doc(depDoc.id).update({
@@ -1338,7 +1346,8 @@ async function approveDepositSafe(depId, depData, verifiedAmount, coinRate) {
     // প্যাকেজের আসল কয়েন সংখ্যাকে অগ্রাধিকার দেওয়া যাতে ১৫ টাকার ৩ কয়েনের প্যাকেজে ২ কয়েন না হয়ে যায়
     const finalCoinsCalculated = Number(depData.coins) || Math.max(1, Math.floor(verifiedTaka / rate));
 
-    // ১. সবার আগে Cloudflare D1-এ নিশ্চিত কয়েন ক্রেডিট ও TrxID লক (Zero Firebase Quota)
+    // ১. সবার আগে Cloudflare D1-এ নিশ্চিত কয়েন ক্রেডিট ও TrxID লক (Zero Double-Credit Idempotency)
+    let cfCredited = false;
     try {
         const cfRes = await cfFetch(`${CF_API}/api/deposits/approve`, {
             method: "POST",
@@ -1355,34 +1364,33 @@ async function approveDepositSafe(depId, depData, verifiedAmount, coinRate) {
         });
         const cfResData = await cfRes.json().catch(() => ({}));
         if (cfResData && cfResData.alreadyApproved) {
-            console.log(`[CF D1 ALREADY APPROVED] ${cleanTrx} was already processed in Cloudflare D1. Ensuring wallet is credited...`);
-            if (depData.uid && depData.uid !== "—") {
-                await cfFetch(`${CF_API}/api/wallet/credit`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ uid: depData.uid, coins: finalCoinsCalculated, type: "real" })
-                }).catch(() => {});
-            }
+            console.log(`[CF D1 ALREADY APPROVED] ${cleanTrx} was already processed in Cloudflare D1. Skipping wallet re-credit.`);
             return;
-        } else if (!cfRes.ok || (cfResData && !cfResData.ok)) {
-            console.warn("[CF APPROVE FAILED, ENSURING DIRECT CREDIT]:", cfResData && cfResData.error);
+        }
+        if (cfRes.ok && cfResData && cfResData.ok) {
+            cfCredited = true;
+        } else if (!cfResData || cfResData.duplicate !== true) {
+            console.warn("[CF APPROVE FALLBACK CREDIT]:", cfResData && cfResData.error);
             if (depData.uid && depData.uid !== "—") {
                 await cfFetch(`${CF_API}/api/wallet/credit`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ uid: depData.uid, coins: finalCoinsCalculated, type: "real" })
+                    body: JSON.stringify({ uid: depData.uid, coins: finalCoinsCalculated, type: "real", txId: `DEP_${cleanTrx}` })
                 }).catch(() => {});
+                cfCredited = true;
             }
         }
-        console.log(`[CF D1 APPROVED] ${cleanTrx} credited +${finalCoinsCalculated} coins to ${depData.uid || depData.email}`);
+        if (cfCredited) {
+            console.log(`[CF D1 APPROVED] ${cleanTrx} credited +${finalCoinsCalculated} coins to ${depData.uid || depData.email}`);
+        }
     } catch (cfErr) {
         console.warn("[CF APPROVE WARN]:", cfErr.message);
-        if (depData.uid && depData.uid !== "—") {
+        if (!cfCredited && depData.uid && depData.uid !== "—") {
             try {
                 await cfFetch(`${CF_API}/api/wallet/credit`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ uid: depData.uid, coins: finalCoinsCalculated, type: "real" })
+                    body: JSON.stringify({ uid: depData.uid, coins: finalCoinsCalculated, type: "real", txId: `DEP_${cleanTrx}` })
                 });
             } catch (e) {}
         }
@@ -3527,7 +3535,7 @@ userNotifyBot.on("message", async (msg) => {
                     if (rawUid === "—" || rawUid === "-" || rawUid.length < 5) rawUid = "";
                     const cleanUid = rawUid || targetUid;
 
-                    // approveDepositById কল করা (ফায়ারবেস কোটা না থাকলেও সম্পূর্ণ ডেটাসহ Cloudflare D1-এ ক্রেডিট হবে)
+                    // approveDepositById কল করা (ফায়ারবেস কোটা না থাকলেও সম্পূর্ণ ডেটাসহ Cloudflare D1-এ একবারই ক্রেডিট হবে)
                     const approvedData = await approveDepositById(targetId, "Admin_Telegram", {
                         uid: cleanUid,
                         email: cleanEmail,
@@ -3537,17 +3545,6 @@ userNotifyBot.on("message", async (msg) => {
                         method: cleanMethod
                     });
                     const finalCoins = cleanCoins || (approvedData && Number(approvedData.coins)) || Math.max(1, Math.floor(cleanAmt / rate));
-
-                    // নিশ্চিত ব্যালেন্স বৃদ্ধি (Guaranteed direct wallet balance credit)
-                    if (cleanUid && cleanUid !== "—") {
-                        try {
-                            await cfFetch(`${CF_API}/api/wallet/credit`, {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({ uid: cleanUid, coins: finalCoins, type: "real" })
-                            });
-                        } catch (ignCr) {}
-                    }
 
                     if (approvedData && approvedData.alreadyApproved) {
                         await userNotifyBot.sendMessage(msg.chat.id, 
@@ -6579,14 +6576,7 @@ async function refundOrder(orderId, uid, reason, userTgId = null, workerPhone = 
         const ordUserEmail = (cfOrd && cfOrd.email) || "No Email";
         const usedWorker = workerPhone || (cfOrd && cfOrd.assignedWorker) || "Auto-Bot";
 
-        // ২. Cloudflare D1-এ তাৎক্ষণিক কয়েন রিফান্ড ও অর্ডার স্ট্যাটাস আপডেট
-        if (uid && uid !== "guest" && refundAmt > 0) {
-            await cfFetch(`${CF_API}/api/wallet/credit`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ uid: uid, coins: refundAmt, type: "real" })
-            }).catch(() => {});
-        }
+        // ২. Cloudflare D1-এ Idempotent কয়েন রিফান্ড ও অর্ডার স্ট্যাটাস আপডেট (একই অর্ডারে ডাবল রিফান্ড হবে না)
         await cfFetch(`${CF_API}/api/orders/update`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -6596,6 +6586,21 @@ async function refundOrder(orderId, uid, reason, userTgId = null, workerPhone = 
                 adminMsg: `${reason}\n\n🪙 আপনার ${refundAmt} PP Coins ওয়ালেটে রিফান্ড করা হয়েছে।`
             })
         }).catch(() => {});
+        if (uid && uid !== "guest" && refundAmt > 0) {
+            await cfFetch(`${CF_API}/api/wallet/credit`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    uid: uid,
+                    coins: refundAmt,
+                    type: "real",
+                    txId: `REFUND_${orderId}`,
+                    kind: "REFUND",
+                    title: `Refund: ${ordGame}`,
+                    info: `Order ${orderId} Refund (+${refundAmt} Coins)`
+                })
+            }).catch(() => {});
+        }
 
         // ৩. ফায়ারস্টোরে ব্যাকগ্রাউন্ড সিঙ্ক (কোটা শেষ থাকলেও রিফান্ড আটকাবে না)
         try {
