@@ -11680,27 +11680,23 @@
                 const accLevel = (acc.profile && acc.profile.level) || acc.level || 1;
                 const fullGamerProof = accName + (accLevel ? ` (LVL ${accLevel})` : '');
                 if (orderId) {
-                    try {
-                        await fetch(`${CF_API}/api/orders/update`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                orderId: orderId,
-                                status: 'completed',
-                                accEmail: acc.email || '',
-                                gamerName: fullGamerProof,
-                                isQid: !isOneTimeAcc,
-                                loginMethod: isOneTimeAcc ? 'one_time_google' : 'qid',
-                                qid: isOneTimeAcc ? 'ONE-TIME' : (acc.code || ''),
-                                syncCode: isOneTimeAcc ? '' : (acc.code || ''),
-                                timeElapsed: 1,
-                                retryCount: 1,
-                                adminMsg: successMsg
-                            })
-                        });
-                    } catch (cfErr) {
-                        console.warn('CF order update error:', cfErr);
-                    }
+                    fetch(`${CF_API}/api/orders/update`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            orderId: orderId,
+                            status: 'completed',
+                            accEmail: acc.email || '',
+                            gamerName: fullGamerProof,
+                            isQid: !isOneTimeAcc,
+                            loginMethod: isOneTimeAcc ? 'one_time_google' : 'qid',
+                            qid: isOneTimeAcc ? 'ONE-TIME' : (acc.code || ''),
+                            syncCode: isOneTimeAcc ? '' : (acc.code || ''),
+                            timeElapsed: 1,
+                            retryCount: 1,
+                            adminMsg: successMsg
+                        })
+                    }).catch(cfErr => console.warn('CF order update error:', cfErr));
 
                     // লোকাল হিস্ট্রি স্টেট তাৎক্ষণিক 'completed' আপডেট করা যাতে লেনদেন দেখুন থেকে ক্লিক করলেও সঠিক Success দেখায়
                     if (window._histItems && window._histItems[orderId]) {
@@ -11724,9 +11720,9 @@
                     }
                     if (typeof rebuildHist === 'function') rebuildHist();
 
-                    // ⭐ Loyalty Star +1 ও Leaderboard Monthly Point +1.0 বৃদ্ধি শুধুমাত্র কোয়েস্ট কমপ্লিট হলেই!
+                    // ⭐ Loyalty Star +1 ও Leaderboard Monthly Point +1.0 বৃদ্ধি (নন-ব্লকিং যাতে সাকসেস সাথে সাথে দেখায়)
                     if (!isAlreadyCompletedResp && typeof window.addLoyaltyStarAndRecord === 'function') {
-                        await window.addLoyaltyStarAndRecord(srv.title || curGame, isFreeTaskUsed ? 0 : taskCost, isFreeTaskUsed);
+                        Promise.resolve(window.addLoyaltyStarAndRecord(srv.title || curGame, isFreeTaskUsed ? 0 : taskCost, isFreeTaskUsed)).catch(() => {});
                     }
 
                     if (window.FB && window.FB.db) {
