@@ -165,6 +165,8 @@ let _lastAutoPruneAt = 0;
 let _lastCloudPurgeAt = 0;
 let _pushCacheData = null;
 let _pushCacheAt = 0;
+let _gwAlertCacheData = null;
+let _gwAlertCacheAt = 0;
 let _statsCacheData = null;
 let _statsCacheAt = 0;
 
@@ -475,6 +477,61 @@ async function enqueueUserPush(db, targetUid, title, message, imageUrl = "") {
     `).bind(id, t, m, String(imageUrl || "").slice(0, 500), tgt, now).run().catch(() => { });
     _pushCacheData = null;
     _pushCacheAt = 0;
+  } catch (e) { }
+}
+
+// Gateway Approved-Deposit Real-Time Alert Queue (polled by PP Auto Gateway App)
+async function enqueueGatewayAlert(db, info = {}) {
+  try {
+    if (!db || !info.trxId) return;
+    const now = Number(info.createdAt) || Date.now();
+    const id = String(info.id || `GW-${info.trxId}`).trim().slice(0, 80);
+    await db.prepare(`
+      CREATE TABLE IF NOT EXISTS gateway_approved_alerts (
+        id TEXT PRIMARY KEY,
+        trxId TEXT NOT NULL,
+        uid TEXT DEFAULT '',
+        userName TEXT DEFAULT 'User',
+        userEmail TEXT DEFAULT '',
+        method TEXT DEFAULT 'bKash',
+        amount INTEGER DEFAULT 0,
+        coinsAdded REAL DEFAULT 0,
+        balanceBefore REAL DEFAULT 0,
+        balanceAfter REAL DEFAULT 0,
+        approvedBy TEXT DEFAULT 'auto',
+        createdAt INTEGER NOT NULL
+      )
+    `).run().catch(() => { });
+    await db.prepare(`
+      INSERT INTO gateway_approved_alerts (
+        id, trxId, uid, userName, userEmail, method, amount, coinsAdded, balanceBefore, balanceAfter, approvedBy, createdAt
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        amount = excluded.amount,
+        coinsAdded = excluded.coinsAdded,
+        balanceBefore = excluded.balanceBefore,
+        balanceAfter = excluded.balanceAfter,
+        createdAt = excluded.createdAt
+    `).bind(
+      id,
+      String(info.trxId || "").trim().toUpperCase(),
+      String(info.uid || "").trim(),
+      String(info.userName || "User").trim().slice(0, 80),
+      String(info.userEmail || "").trim().slice(0, 120),
+      String(info.method || "bKash").trim().slice(0, 24),
+      Math.round(Number(info.amount) || 0),
+      roundCoin(info.coinsAdded || 0),
+      roundCoin(info.balanceBefore || 0),
+      roundCoin(info.balanceAfter || 0),
+      String(info.approvedBy || "auto").trim().slice(0, 24),
+      now
+    ).run().catch(() => { });
+    await db.prepare(`
+      DELETE FROM gateway_approved_alerts
+      WHERE id NOT IN (SELECT id FROM gateway_approved_alerts ORDER BY createdAt DESC LIMIT 60)
+    `).run().catch(() => { });
+    _gwAlertCacheData = null;
+    _gwAlertCacheAt = 0;
   } catch (e) { }
 }
 
@@ -1918,10 +1975,28 @@ export default {
               `আপনার ৳${amount} (${method}) ডিপোজিট অটো অ্যাপ্রুভ হয়ে ওয়ালেটে +${coinsToAdd} কয়েন যোগ হয়েছে। নতুন ব্যালেন্স: ${newBal} কয়েন।`
             );
 
+            // Real-time Gateway Approved-Deposit Alert (Sound + Rich Notification in PP Auto Gateway App)
+            const gwUName = uWallet?.name || pendingDep.name || 'User';
+            const gwUEmail = uWallet?.email || pendingDep.email || '';
+            await enqueueGatewayAlert(env.DB, {
+              id: pendingDep.id,
+              trxId,
+              uid: pendingDep.uid,
+              userName: gwUName,
+              userEmail: gwUEmail,
+              method,
+              amount,
+              coinsAdded: coinsToAdd,
+              balanceBefore: curBal,
+              balanceAfter: newBal,
+              approvedBy: 'auto_sms',
+              createdAt: now
+            });
+
             // Send Telegram Notifications on auto gateway deposit (AWAITED so CF Worker never drops logs!)
             try {
-              const uName = uWallet?.name || pendingDep.name || 'User';
-              const uEmail = uWallet?.email || pendingDep.email || '—';
+              const uName = gwUName;
+              const uEmail = gwUEmail || '—';
               const uTg = uWallet?.tgChatId || pendingDep.userTgId;
 
               const adminMsg = `💎 <b>AUTO-DEPOSIT APPROVED (GATEWAY)</b> ✅\n\n` +
@@ -1949,7 +2024,12 @@ export default {
               await Promise.allSettled(tgTasks);
             } catch (ignTg) {}
 
-            return json({ ok: true, matched: true, autoApproved: true, depId: pendingDep.id, amount, coinsAdded: coinsToAdd, balance: newBal });
+            return json({
+              ok: true, matched: true, autoApproved: true, depId: pendingDep.id,
+              amount, coinsAdded: coinsToAdd, balance: newBal,
+              balanceBefore: curBal, balanceAfter: newBal,
+              userName: gwUName, userEmail: gwUEmail, method, trxId
+            });
           } else {
             await env.DB.prepare(`
               UPDATE deposits SET status = 'rejected', adminMsg = ? WHERE id = ?
@@ -2111,10 +2191,27 @@ export default {
           `আপনার ৳${realSmsAmt} (${payMethod}) ডিপোজিট অটো অ্যাপ্রুভ হয়েছে। নতুন ব্যালেন্স: ${finalBal} কয়েন।`
         );
 
+        const gwUNameV = userWallet?.name || name || 'User';
+        const gwUEmailV = userWallet?.email || email || '';
+        await enqueueGatewayAlert(env.DB, {
+          id: finalDepId,
+          trxId: cleanTrx,
+          uid: targetUid,
+          userName: gwUNameV,
+          userEmail: gwUEmailV,
+          method: payMethod,
+          amount: realSmsAmt,
+          coinsAdded: coinsToAdd,
+          balanceBefore: curBal,
+          balanceAfter: finalBal,
+          approvedBy: 'auto_portal',
+          createdAt: now
+        });
+
         // Send Telegram Notifications (AWAITED so CF Worker never drops Admin Bot auto-approve logs!)
         try {
-          const uName = userWallet?.name || name || 'User';
-          const uEmail = userWallet?.email || email || '—';
+          const uName = gwUNameV;
+          const uEmail = gwUEmailV || '—';
           const uTg = userWallet?.tgChatId || '';
           const adminMsg = `💎 <b>AUTO-DEPOSIT APPROVED (INSTANT)</b> ✅\n\n` +
             `👤 <b>User:</b> ${uName}\n` +
@@ -2222,6 +2319,50 @@ export default {
             serverTime: now
           }
         });
+      }
+
+      // 1d-alerts. Gateway App Approved Deposit Alerts (Real-time Sound + Rich Details)
+      if (path === "/api/gateway/approved-alerts" && request.method === "GET") {
+        const reqSecret = request.headers.get("x-gateway-secret") || url.searchParams.get("secret") || "";
+        if (reqSecret !== "PPMOD_GATEWAY_SEC_2025") {
+          return json({ ok: false, error: "Unauthorized Gateway" }, 401);
+        }
+        const sinceRaw = Number(url.searchParams.get("since") || 0);
+        const now = Date.now();
+        const cutoff = sinceRaw > 0 ? sinceRaw : (now - 24 * 60 * 60 * 1000);
+
+        try {
+          if (!_gwAlertCacheData || (now - _gwAlertCacheAt) > 15000) {
+            await env.DB.prepare(`
+              CREATE TABLE IF NOT EXISTS gateway_approved_alerts (
+                id TEXT PRIMARY KEY,
+                trxId TEXT NOT NULL,
+                uid TEXT DEFAULT '',
+                userName TEXT DEFAULT 'User',
+                userEmail TEXT DEFAULT '',
+                method TEXT DEFAULT 'bKash',
+                amount INTEGER DEFAULT 0,
+                coinsAdded REAL DEFAULT 0,
+                balanceBefore REAL DEFAULT 0,
+                balanceAfter REAL DEFAULT 0,
+                approvedBy TEXT DEFAULT 'auto',
+                createdAt INTEGER NOT NULL
+              )
+            `).run().catch(() => { });
+            const res = await env.DB.prepare(`
+              SELECT id, trxId, uid, userName, userEmail, method, amount, coinsAdded, balanceBefore, balanceAfter, approvedBy, createdAt
+              FROM gateway_approved_alerts
+              ORDER BY createdAt DESC
+              LIMIT 40
+            `).all();
+            _gwAlertCacheData = (res && res.results) ? res.results : [];
+            _gwAlertCacheAt = now;
+          }
+          const filtered = _gwAlertCacheData.filter(a => Number(a.createdAt || 0) > cutoff).slice(0, 15);
+          return json({ ok: true, serverTime: now, alerts: filtered });
+        } catch (e) {
+          return json({ ok: true, serverTime: now, alerts: [] });
+        }
       }
 
       // 1d-claim. Admin Manual Claim or 1-Click Personal Lock Single SMS
@@ -3210,6 +3351,21 @@ export default {
           `ডিপোজিট অ্যাপ্রুভ হয়েছে! +${addCoins} PP Coins`,
           `আপনার ৳${amt} (${method || 'bKash'}) ডিপোজিট অ্যাপ্রুভ হয়েছে। নতুন ব্যালেন্স: ${newCoins} কয়েন।`
         );
+
+        await enqueueGatewayAlert(env.DB, {
+          id: finalDepId,
+          trxId: cleanTrx,
+          uid: targetUid,
+          userName: userWallet?.name || 'User',
+          userEmail: userWallet?.email || email || '',
+          method: method || 'bKash',
+          amount: amt,
+          coinsAdded: addCoins,
+          balanceBefore: currentCoins,
+          balanceAfter: newCoins,
+          approvedBy: 'admin',
+          createdAt: now
+        });
 
         // 5. Update / Insert Transactions History Record with Before & After Balance
         await env.DB.prepare(`
