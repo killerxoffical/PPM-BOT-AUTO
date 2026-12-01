@@ -4186,26 +4186,6 @@
                 </div>
             </div>
 
-            <!-- Live Action: Edit / Resubmit Credentials if Stuck or Bot Fails -->
-            <div id="orderCredActionBox"
-                class="p-3 bg-amber-50/80 border border-amber-200/90 rounded-xl text-left space-y-2 shadow-2xs">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-black text-amber-900 flex items-center gap-1.5">
-                        <i data-lucide="key-round" class="w-3.5 h-3.5 text-amber-600"></i> ইমেইল বা পাসওয়ার্ড পরিবর্তন:
-                    </span>
-                    <span
-                        class="text-[9.5px] font-extrabold text-amber-700 bg-white px-2 py-0.5 rounded-md border border-amber-200">তথ্য
-                        আপডেট</span>
-                </div>
-                <p class="text-[10.5px] font-semibold text-slate-600 leading-snug">
-                    বট যদি লগইন না নেয় বা কনফার্মেশন আটকে থাকে, তবে এখান থেকে সঠিক জিমেইল ও পাসওয়ার্ড আবার সাবমিট করুন।
-                </p>
-                <button type="button" onclick="openOrderCredEditModal()"
-                    class="w-full py-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-extrabold text-xs rounded-lg shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-98">
-                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> জিমেইল ও পাসওয়ার্ড আবার দিন / বদলান
-                </button>
-            </div>
-
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-left space-y-2.5 shadow-2xs">
                 <div class="flex justify-between items-center text-xs border-b border-dashed border-slate-200 pb-2">
                     <span id="receiptGameLabel" class="text-slate-400 font-medium">Selected Game:</span>
@@ -4295,64 +4275,6 @@
                         </div>
                         <p class="text-xs font-bold text-slate-600">গুগল প্লে থেকে লাইভ স্ট্যাটাস আনা হচ্ছে...</p>
                     </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Order Credentials Edit Modal (If Stuck / Bot Doesn't Confirm) -->
-        <div id="orderCredEditModal"
-            class="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
-            <div
-                class="bg-white rounded-3xl max-w-sm w-full p-5 space-y-3.5 shadow-2xl border border-slate-200 text-left">
-                <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                    <div class="flex items-center gap-2">
-                        <div
-                            class="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold">
-                            <i data-lucide="key" class="w-4 h-4"></i>
-                        </div>
-                        <div>
-                            <h3 class="text-sm font-black text-slate-900 leading-tight">জিমেইল ও পাসওয়ার্ড আপডেট</h3>
-                            <p class="text-[10px] text-slate-400 font-semibold">সরাসরি সার্ভার ও বোটে নতুন তথ্য পাঠানো
-                                হবে</p>
-                        </div>
-                    </div>
-                    <button onclick="closeOrderCredEditModal()"
-                        class="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 cursor-pointer font-bold">✕</button>
-                </div>
-                <div class="space-y-2.5">
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-700 mb-1">Play Store Gmail Address
-                            *</label>
-                        <input type="email" id="editAccEmail" placeholder="yourgmail@gmail.com"
-                            class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:border-amber-500">
-                    </div>
-                    <div>
-                        <label class="block text-[11px] font-bold text-slate-700 mb-1">Gmail Password *</label>
-                        <div class="relative">
-                            <input type="password" id="editAccPass" placeholder="সঠিক Password দিন"
-                                autocomplete="new-password"
-                                class="w-full p-2.5 pr-10 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:border-amber-500">
-                            <button type="button" onclick="toggleEditPass()"
-                                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer">
-                                <i data-lucide="eye" class="w-4 h-4"></i>
-                            </button>
-                        </div>
-                    </div>
-                    <p
-                        class="text-[10.5px] text-amber-800 font-semibold bg-amber-50 p-2.5 rounded-xl border border-amber-200 leading-relaxed">
-                        💡 <b>জরুরি:</b> নতুন তথ্য দিলে সার্ভার সাথে সাথে আগের রিকোয়েস্ট আপডেট করবে এবং বোটে নতুন মেসেজ
-                        পাঠিয়ে কাজ এগিয়ে নেবে।
-                    </p>
-                </div>
-                <div class="grid grid-cols-2 gap-2 pt-1">
-                    <button type="button" onclick="closeOrderCredEditModal()"
-                        class="py-2.5 bg-slate-100 hover:bg-slate-200 font-extrabold text-slate-600 rounded-xl text-xs cursor-pointer">
-                        বাতিল
-                    </button>
-                    <button type="button" id="btnSaveOrderCred" onclick="saveOrderCredEdit()"
-                        class="py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-sm active:scale-95">
-                        <i data-lucide="check" class="w-3.5 h-3.5"></i> আপডেট করুন
-                    </button>
                 </div>
             </div>
         </div>
@@ -5366,215 +5288,7 @@
                 </div>
             </div>
         </main>
-        <main id="screenStarSell" class="screen space-y-3.5 hidden fit-scroll pb-16">
-            <!-- Header bar with Back button to Store -->
-            <div
-                class="flex items-center justify-between gap-2 bg-white p-3 rounded-2xl border border-slate-200/90 shadow-2xs">
-                <button type="button" onclick="goToProfile()"
-                    class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer active:scale-95 transition-all flex-shrink-0">
-                    <i data-lucide="arrow-left" class="w-5 h-5"></i>
-                </button>
-                <div class="flex-1 min-w-0">
-                    <h2 class="text-sm sm:text-base font-black text-slate-900 truncate flex items-center gap-1.5">
-                        <span class="text-amber-500">⭐</span> সেল করুন টেলিগ্রাম স্টার
-                    </h2>
-                    <p class="text-[10px] text-slate-500 font-semibold truncate">এডমিন আপনার থেকে স্টার কিনে আপনার টাকা
-                        ওয়ালেটে (৳) ব্যালেন্স দেবে</p>
-                </div>
-                <div id="starSellQuotaPill"
-                    class="px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-black flex items-center gap-1 flex-shrink-0">
-                    <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-                    <span>অফিশিয়াল ডিল</span>
-                </div>
-            </div>
-
-            <!-- Hero Offer Banner -->
-            <section class="relative overflow-hidden rounded-2xl p-4 text-white border border-amber-500/40 shadow-sm"
-                style="background: radial-gradient(130% 170% at 85% -20%, #d97706 0%, #b45309 55%, #78350f 100%); box-shadow: 0 14px 30px -16px rgba(180,83,9,.6);">
-                <div class="flex items-center justify-between relative z-10">
-                    <span class="text-[10px] font-black uppercase tracking-[0.18em] text-amber-200">OFFICIAL STAR BUY
-                        OFFER</span>
-                    <span class="px-2 py-0.5 rounded-full bg-white/20 text-white text-[9px] font-black">24-48h
-                        Verification</span>
-                </div>
-                <div class="mt-2 relative z-10 flex items-center justify-between gap-2">
-                    <div>
-                        <p class="text-[11px] text-amber-100 font-semibold">১ স্টারের এক্সচেঞ্জ রেট:</p>
-                        <h3 class="text-2xl font-black text-white tracking-tight flex items-center gap-1">
-                            <span id="starSellRateDisplay">৳ 1.30</span> <span
-                                class="text-xs font-bold text-amber-200">/ Star</span>
-                        </h3>
-                    </div>
-                    <div
-                        class="w-12 h-12 rounded-2xl bg-white/10 border border-white/20 backdrop-blur-xs flex items-center justify-center flex-shrink-0 shadow-inner">
-                        <span class="text-2xl">⭐</span>
-                    </div>
-                </div>
-                <div
-                    class="mt-3 pt-2.5 border-t border-white/15 flex items-center justify-between text-[10px] font-bold text-amber-100 relative z-10">
-                    <span>মিনিমাম স্টার: <b id="starSellMinDisplay" class="text-white font-extrabold">50</b>
-                        Stars</span>
-                    <span>মোট কোটা বাকি: <b id="starSellRemainingDisplay"
-                            class="text-white font-extrabold">--</b></span>
-                </div>
-                <!-- Background ambient glows -->
-                <div class="absolute -right-8 -top-8 w-28 h-28 rounded-full bg-amber-400/20 blur-xl"></div>
-                <div class="absolute -left-8 -bottom-8 w-28 h-28 rounded-full bg-yellow-300/20 blur-xl"></div>
-            </section>
-
-            <!-- Closed / Limit Full Alert (Hidden by default, shown if pool is full or disabled) -->
-            <div id="starSellClosedAlert"
-                class="hidden bg-rose-50 border-2 border-rose-300 rounded-2xl p-3.5 space-y-1 text-center">
-                <p class="text-xs font-black text-rose-900 flex items-center justify-center gap-1.5">
-                    <i data-lucide="alert-octagon" class="w-4 h-4 text-rose-600"></i> বর্তমানে স্টার কেনা সাময়িকভাবে
-                    বন্ধ আছে!
-                </p>
-                <p class="text-[10px] text-rose-700 font-medium">অ্যাডমিনের টার্গেট কোটা পূর্ণ হয়েছে অথবা ডিল পজ করা
-                    হয়েছে। পরবর্তী অফার চালু হওয়া পর্যন্ত অপেক্ষা করুন।</p>
-            </div>
-
-            <!-- Step 1: Input Stars Amount & Live Taka Calculation -->
-            <div id="starSellFormCard"
-                class="bg-white border border-slate-200/90 rounded-2xl p-4 space-y-3.5 shadow-2xs">
-                <div>
-                    <div class="flex items-center justify-between mb-1.5">
-                        <label
-                            class="text-[11px] font-black uppercase tracking-wider text-slate-700 flex items-center gap-1">
-                            <span>কয়টি স্টার সেল করবেন?</span>
-                            <span class="text-rose-500 font-extrabold">*</span>
-                        </label>
-                        <span
-                            class="text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">১০
-                            এর গুণিতক (১০, ২০, ৫০...)</span>
-                    </div>
-                    <div class="relative">
-                        <input type="number" id="starSellInput" step="10" min="10" placeholder="e.g. 50"
-                            oninput="calcStarSellTaka()"
-                            class="w-full pl-3 pr-20 py-3 bg-slate-50 border-2 border-slate-200 rounded-xl text-base font-black text-slate-900 focus:outline-none focus:border-amber-500 font-mono transition-all">
-                        <div
-                            class="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 text-xs font-black text-amber-700 select-none">
-                            <span>⭐ Stars</span>
-                        </div>
-                    </div>
-                    <!-- Real-time invalid warning message -->
-                    <p id="starSellInputError"
-                        class="hidden text-[10px] font-bold text-rose-600 mt-1 flex items-center gap-1">
-                        <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
-                        <span id="starSellInputErrorText">স্টার অবশ্যই ১০ এর গুণিতক (১০, ২০, ৩০...) হতে হবে!</span>
-                    </p>
-                </div>
-
-                <!-- Quick Amount Increment Pills -->
-                <div class="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-                    <button type="button" onclick="adjustStarInput(10)"
-                        class="flex-1 py-1.5 px-2 bg-slate-100 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-300 border border-slate-200 rounded-xl text-xs font-black text-slate-700 active:scale-95 transition-all cursor-pointer whitespace-nowrap">+10</button>
-                    <button type="button" onclick="adjustStarInput(20)"
-                        class="flex-1 py-1.5 px-2 bg-slate-100 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-300 border border-slate-200 rounded-xl text-xs font-black text-slate-700 active:scale-95 transition-all cursor-pointer whitespace-nowrap">+20</button>
-                    <button type="button" onclick="adjustStarInput(50)"
-                        class="flex-1 py-1.5 px-2 bg-slate-100 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-300 border border-slate-200 rounded-xl text-xs font-black text-slate-700 active:scale-95 transition-all cursor-pointer whitespace-nowrap">+50</button>
-                    <button type="button" onclick="adjustStarInput(100)"
-                        class="flex-1 py-1.5 px-2 bg-slate-100 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-300 border border-slate-200 rounded-xl text-xs font-black text-slate-700 active:scale-95 transition-all cursor-pointer whitespace-nowrap">+100</button>
-                    <button type="button" onclick="setStarInputMax()"
-                        class="py-1.5 px-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-black active:scale-95 transition-all cursor-pointer whitespace-nowrap">Max</button>
-                </div>
-
-                <!-- Live Total Payout Calculator Card -->
-                <div
-                    class="p-3.5 rounded-xl bg-gradient-to-br from-amber-50 via-yellow-50 to-orange-50 border border-amber-200/90 flex items-center justify-between shadow-inner">
-                    <div>
-                        <p class="text-[10px] font-extrabold uppercase tracking-wider text-amber-900">আপনি সর্বমোট
-                            পাবেন:</p>
-                        <p class="text-[10px] text-amber-700 font-medium">হিসাব: <span id="starSellCalcFormula">0 Stars
-                                × ৳1.30</span></p>
-                    </div>
-                    <div class="text-right">
-                        <h4 id="starSellTotalTaka"
-                            class="text-xl sm:text-2xl font-black text-emerald-700 tracking-tight">৳ 0.00</h4>
-                        <span
-                            class="text-[9.5px] font-extrabold text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded-lg border border-amber-200/70 inline-block">ওয়ালেটে
-                            ইনস্ট্যান্ট ক্রেডিট</span>
-                    </div>
-                </div>
-
-                <!-- Step 1: Send Stars Box -->
-                <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
-                    <p class="text-[11px] font-black text-slate-800 flex items-center gap-1.5">
-                        <i data-lucide="send" class="w-3.5 h-3.5 text-indigo-600"></i>
-                        ১ম ধাপ: নিচের টেলিগ্রামে স্টার সেন্ড করুন
-                    </p>
-                    <div
-                        class="p-2.5 bg-white border border-indigo-200 rounded-xl flex items-center justify-between gap-2">
-                        <div class="min-w-0">
-                            <p class="text-[9.5px] font-bold uppercase text-slate-400">অ্যাডমিন টেলিগ্রাম রিসিভার</p>
-                            <p id="starSellAdminTg"
-                                class="text-xs font-mono font-black text-indigo-700 truncate select-all">@Blackmoney54
-                            </p>
-                        </div>
-                        <div class="flex items-center gap-1.5">
-                            <button type="button"
-                                onclick="if(window.copyText) copyText(document.getElementById('starSellAdminTg').textContent, 'টেলিগ্রাম আইডি কপি হয়েছে!'); else { navigator.clipboard.writeText(document.getElementById('starSellAdminTg').textContent); toast('টেলিগ্রাম আইডি কপি হয়েছে!'); }"
-                                class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-black cursor-pointer active:scale-95 transition-all">Copy</button>
-                            <a id="starSellTgLink" href="https://t.me/Blackmoney54" target="_blank"
-                                class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black cursor-pointer active:scale-95 transition-all">Open
-                                TG</a>
-                        </div>
-                    </div>
-                    <p class="text-[10px] text-slate-600 font-medium leading-relaxed">
-                        👉 টেলিগ্রামে গিয়ে অ্যাডমিনের আইডিতে <b class="text-slate-900 font-bold"
-                            id="starSellSendReminder">সঠিক পরিমাণ</b> স্টার সেন্ড করুন। স্টার সেন্ড করা শেষে তার একটি
-                        <b>ক্লিয়ার স্ক্রিনশট</b> তুলে রাখুন।
-                    </p>
-                </div>
-
-                <!-- Step 2: Direct Telegram Inbox Screenshot Box -->
-                <div class="p-3.5 rounded-2xl bg-sky-50/80 border border-sky-200 space-y-2">
-                    <span class="text-[11px] font-extrabold text-sky-950 flex items-center gap-1.5">
-                        <i data-lucide="camera" class="w-3.5 h-3.5 text-sky-600"></i> ২য় ধাপ: অ্যাডমিনের ইনবক্সে
-                        স্ক্রিনশট দিন
-                    </span>
-                    <p class="text-[10px] text-sky-900 leading-relaxed font-medium">
-                        স্টার পাঠানোর পর কনফার্মেশনের স্ক্রিনশটটি সরাসরি অ্যাডমিনের টেলিগ্রাম ইনবক্সে পাঠিয়ে দিন।
-                    </p>
-                    <a id="starAdminInboxBtn" href="https://t.me/Blackmoney54" target="_blank"
-                        class="w-full py-2.5 bg-sky-500 hover:bg-sky-600 active:scale-98 text-white font-black text-[11px] rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer text-center block">
-                        <i data-lucide="send" class="w-3.5 h-3.5"></i> 📸 অ্যাডমিনের টেলিগ্রাম ইনবক্সে স্ক্রিনশট দিন
-                        (@Blackmoney54)
-                    </a>
-                </div>
-
-                <!-- Step 3: User's Sender Telegram Username Input -->
-                <div class="space-y-1">
-                    <label class="block text-[10px] font-extrabold uppercase tracking-wider text-slate-700">
-                        ৩য় ধাপ: আপনার টেলিগ্রাম ইউজারনেম * <span class="text-rose-500 font-black">(যেখান থেকে স্টার ও
-                            স্ক্রিনশট পাঠিয়েছেন)</span>
-                    </label>
-                    <input type="text" id="starUserTg" placeholder="@your_telegram"
-                        class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:border-amber-500 font-mono">
-                </div>
-
-                <!-- Verification Time & Wallet Credit Notice Banner -->
-                <div class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start gap-2">
-                    <span
-                        class="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xs font-black flex-shrink-0 mt-0.5">৳</span>
-                    <div class="space-y-0.5">
-                        <p class="text-[10.5px] font-black text-emerald-950">টাকা ওয়ালেটে সরাসরি যুক্ত হবে:</p>
-                        <p id="starSellNoticeText" class="text-[10px] text-emerald-900 font-medium leading-relaxed">
-                            সাবমিট করার পর অ্যাডমিন আপনার পাঠানো স্টার ও ইনবক্সের স্ক্রিনশট ভেরিফাই করে <b>২৪ থেকে ৪৮
-                                ঘণ্টার মধ্যে</b> আপনার অ্যাকাউন্টের <b>৳ টাকা ওয়ালেটে (Taka Balance)</b> সরাসরি টাকা
-                            যুক্ত করে দেবে।
-                        </p>
-                    </div>
-                </div>
-
-                <!-- Submit Deal Button -->
-                <button id="btnSubmitStarDeal" onclick="submitStarDeal(this)"
-                    class="w-full py-3.5 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 active:scale-98 text-white font-black text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer">
-                    <i data-lucide="check-circle" class="w-4 h-4"></i> সাবমিট স্টার ডিল
-                </button>
-            </div>
-        </main>
-
-    <!-- SCREEN: REWARDS & PROMO REDEEM (DEDICATED PAGE) -->
+        <!-- SCREEN: REWARDS & PROMO REDEEM (DEDICATED PAGE) -->
         <main id="screenRewards" class="screen space-y-4 hidden fit-scroll pb-10">
             <!-- Header with Back -->
             <div class="flex items-center gap-2.5">
@@ -7233,7 +6947,7 @@
         }
 
         function showScreen(id) {
-            ['screenLogin', 'screenGameSelect', 'screenPayment', 'screenTopup', 'screenCredentials', 'screenSuccess', 'screenProfile', 'screenEditProfile', 'screenHistory', 'screenPPService', 'screenEarn', 'screenRewards', 'screenStarSell', 'screenCommunity'].forEach(s => {
+            ['screenLogin', 'screenGameSelect', 'screenPayment', 'screenTopup', 'screenCredentials', 'screenSuccess', 'screenProfile', 'screenEditProfile', 'screenHistory', 'screenPPService', 'screenEarn', 'screenRewards', 'screenCommunity'].forEach(s => {
                 const el = document.getElementById(s);
                 if (el) el.classList.toggle('hidden', s !== id);
             });
@@ -7267,7 +6981,7 @@
                     card.setAttribute('aria-pressed', 'false');
                 });
             }
-            const navMap = { screenGameSelect: 'home', screenPPService: 'ppservice', screenEarn: 'earn', screenTopup: 'wallet', screenProfile: 'profile', screenHistory: 'profile', screenStarSell: 'store', screenCommunity: 'profile' };
+            const navMap = { screenGameSelect: 'home', screenPPService: 'ppservice', screenEarn: 'earn', screenTopup: 'wallet', screenProfile: 'profile', screenHistory: 'profile', screenCommunity: 'profile' };
             if (window.paintNav) paintNav(navMap[id] || null);
             // Translation system removed per user request
         }
@@ -8026,7 +7740,6 @@
         }
         window.goToPaymentScreen = goToPaymentScreen;
         window.submitPayment = submitPayment;
-        window.submitOrderCredentials = submitOrderCredentials;
         window.openCredentialScreen = openCredentialScreen;
         window.togglePass = togglePass;
 
@@ -8088,29 +7801,6 @@
             return !c || c.starsEnabled !== false;
         }
 
-        /* ===== Taka wallet: coin-rate / pending-time / withdraw-min (admin controlled) ===== */
-        window._walletMode = window._walletMode || 'coins';
-        window._pendList = window._pendList || [];
-        window._wdList = window._wdList || [];
-        function getPendingDays() {
-            const c = window.ppfb && window.ppfb.config;
-            const d = Number(c && c.pendingDays);
-            return (d > 0) ? Math.floor(d) : 3;
-        }
-        function getWithdrawMin() {
-            const c = window.ppfb && window.ppfb.config;
-            if (c && c.withdrawMin !== undefined && c.withdrawMin !== null && c.withdrawMin !== '') {
-                return Math.max(0, Math.floor(Number(c.withdrawMin) || 0));
-            }
-            return 50;
-        }
-        function ptsToBdt(pts) { return Math.floor(Number(pts) || 0); }
-        // Discount = flat amount off (Buy: Coins কমবে, Sell: BDT কমবে)
-        function discPrice(base, amt) {
-            base = Math.floor(Number(base) || 0); amt = Math.floor(Number(amt) || 0);
-            if (!(amt > 0) || base <= 1) return base;
-            return Math.max(1, base - amt);
-        }
         function toggleWalletMode(mode) {
             window._walletMode = 'coins';
             const pc = document.getElementById('paneCoins');
@@ -8122,70 +7812,6 @@
             const tb = document.getElementById('topupBalance');
             if (tb) tb.classList.remove('hidden');
             if (window.lucide) lucide.createIcons();
-        }
-        function setWdMethod() { }
-        function wdCalc() { }
-        function refreshWalletPointsUI() { }
-        function wdStatusPill() { return ''; }
-        function renderWdHist() { }
-        function openPendingPanel() { }
-        function closePendingPanel() { }
-        function exValidate() { return { ok: false }; }
-        function openExchange() { toast('এক্সচেঞ্জ সুবিধা বন্ধ আছে'); }
-        function closeExchange() { }
-        function exCalc() { }
-        function renderPendingPanel() {
-            const info = document.getElementById('pendModalInfo');
-            const box = document.getElementById('pendList');
-            const days = getPendingDays();
-            if (info) info.textContent = 'পেন্ডিং সময়: ' + days + ' দিন (নির্ধারিত সময় পার হলে স্বয়ংক্রিয়ভাবে লাইভ হবে)';
-            if (!box) return;
-
-            const currentPendingBal = Number(window.ppfb && window.ppfb.pendingPoints) || 0;
-            const arr = (window._pendList || []).filter(x => (x.status || 'pending') === 'pending').sort((a, b) => {
-                const ma = a.unlockAt && a.unlockAt.toMillis ? a.unlockAt.toMillis() : 0;
-                const mb = b.unlockAt && b.unlockAt.toMillis ? b.unlockAt.toMillis() : 0;
-                return ma - mb;
-            });
-
-            if (currentPendingBal <= 0 && !arr.length) {
-                box.innerHTML = '<div class="text-center py-6 space-y-1"><p class="text-xs font-black text-emerald-600">সব টাকা Live হয়ে গেছে! 🎉</p><p class="text-[10px] font-semibold text-slate-400">বর্তমানে কোনো টাকা পেন্ডিং নেই।</p></div>';
-                return;
-            }
-
-            // Jodi items fetch hote deri hoy kintu user er pendingPoints ache, summary box dekhan
-            if (!arr.length && currentPendingBal > 0) {
-                box.innerHTML = `<div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-3 text-left space-y-1">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-black text-amber-900">+৳ ${currentPendingBal}</span>
-                        <span class="pend-chip count-pulse">অ্যাডমিন রিভিউ / পেন্ডিং</span>
-                    </div>
-                    <p class="text-[10px] text-slate-500 font-semibold">টাকা পেন্ডিং তালিকায় যুক্ত রয়েছে। নির্ধারিত দিন পর সরাসরি লাইভ ব্যালেন্সে যুক্ত হবে।</p>
-                </div>`;
-                return;
-            }
-            const now = Date.now();
-            box.innerHTML = arr.map((it) => {
-                let addDt = '', liveDt = '', left = '';
-                try {
-                    const c = it.createdAt && it.createdAt.toDate ? it.createdAt.toDate() : null;
-                    const u = it.unlockAt && it.unlockAt.toDate ? it.unlockAt.toDate() : null;
-                    if (c) addDt = c.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dhaka' });
-                    if (u) {
-                        liveDt = u.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dhaka' });
-                        const ms = u.getTime() - now;
-                        if (ms <= 0) left = 'Live হওয়ার সময় হয়েছে ✓';
-                        else {
-                            const h = Math.floor(ms / 3600000), d = Math.floor(h / 24);
-                            left = d > 0 ? ('আর ' + d + ' দিন ' + (h % 24) + ' ঘণ্টা বাকি') : (h > 0 ? ('আর ' + h + ' ঘণ্টা বাকি') : ('আর ' + Math.max(1, Math.floor(ms / 60000)) + ' মিনিট বাকি'));
-                        }
-                    }
-                } catch (e) { }
-                return '<div class="bg-amber-50/60 border border-amber-200 rounded-xl p-2.5 space-y-1">'
-                    + '<div class="flex items-center justify-between gap-2"><span class="text-xs font-black text-amber-800">+৳ ' + Number(it.points || 0) + '</span><span class="pend-chip count-pulse">' + left + '</span></div>'
-                    + '<p class="text-[10px] font-semibold text-slate-500">Add: ' + addDt + ' • Pending start: ' + addDt + '</p>'
-                    + '<p class="text-[10px] font-bold text-emerald-700">Live হবে: ' + liveDt + '</p></div>';
-            }).join('');
         }
         function snapStars(v) {
             v = Math.max(1, Math.floor(Number(v) || 0));
@@ -8530,15 +8156,6 @@
         }
         function closeRedeem() { document.getElementById('redeemModal').style.display = 'none'; }
 
-        function togglePass() {
-            const ps = document.getElementById('accPass');
-            const w = document.getElementById('passEyeWrap');
-            if (!ps) return;
-            const show = ps.type !== 'text';
-            ps.type = show ? 'text' : 'password';
-            if (w) w.innerHTML = '<i data-lucide="' + (show ? 'eye-off' : 'eye') + '" class="w-4 h-4"></i>';
-            if (window.lucide) lucide.createIcons();
-        }
         function openCredentialScreen(game, logo) {
             const orderId = window._currentOrderId;
             if (!orderId || (window._completedOrders && window._completedOrders.has(orderId))) {
@@ -8548,10 +8165,8 @@
             }
             try {
                 const em = document.getElementById('accEmail');
-                const ps = document.getElementById('accPass');
                 const tg = document.getElementById('accTgId');
                 if (em) em.value = '';
-                if (ps) { ps.value = ''; ps.type = 'password'; }
                 if (tg) tg.value = '';
 
                 // পূর্বের সার্ভার কোড ও সেশন ক্লিন করা
@@ -8573,8 +8188,6 @@
                             <p class="text-xs font-bold text-slate-800 leading-relaxed whitespace-pre-wrap">সার্ভার আপনার কাজটি প্রসেস করছে। প্রয়োজনীয় আপডেট এখানে লাইভ প্রদর্শিত হবে।</p>
                         </div>`;
                 }
-                const pw = document.getElementById('passEyeWrap');
-                if (pw) pw.innerHTML = '<i data-lucide="eye" class="w-4 h-4"></i>';
                 if (window.lucide) { try { lucide.createIcons(); } catch (e) { } }
 
                 const elGame = document.getElementById('credGameTitle');
@@ -8614,138 +8227,6 @@
             }
         }
 
-        async function submitOrderCredentials() {
-            if (window.ppfb && window.ppfb.config && window.ppfb.config.emailPassOn === false) {
-                toast(window.ppfb.config.emailPassOffMsg || 'জিমেইল ও পাসওয়ার্ড সাবমিশন সাময়িকভাবে বন্ধ আছে।');
-                return;
-            }
-            const email = (document.getElementById('accEmail').value || '').trim().replace(/\s+/g, '');
-            const pass = (document.getElementById('accPass').value || '').trim();
-            const tgSaved = ((window.ppfb && window.ppfb.tgChatId) || '').trim();
-            const tgId = tgSaved || (document.getElementById('accTgId').value || '').trim();
-            const orderId = window._currentOrderId;
-
-            if (!orderId || (window._completedOrders && window._completedOrders.has(orderId))) {
-                toast('⚠️ কোনো সক্রিয় অর্ডার নেই! অনুগ্রহ করে প্রথমে টাস্ক সিলেক্ট করে পে করুন।');
-                if (typeof showScreen === 'function') showScreen('screenGameSelect');
-                return;
-            }
-
-            if (!email || !pass) {
-                toast('Gmail ও Password দুটিই অবশ্যই দিতে হবে!');
-                return;
-            }
-            if (!orderId) {
-                toast('Order ID missing. Please retry.');
-                return;
-            }
-
-            const btn = document.getElementById('submitCredBtn');
-            btn.disabled = true;
-            btn.textContent = 'Submitting...';
-
-            try {
-                // Cloudflare D1 এ জিমেইল ও পাসওয়ার্ড আপডেট (বিদ্যুৎ গতিতে)
-                try {
-                    await fetch(`${CF_API}/api/orders/update`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            orderId: orderId,
-                            accEmail: email,
-                            accPass: pass,
-                            userTgId: tgId,
-                            status: 'pending',
-                            adminMsg: 'সার্ভার আপনার কাজটি প্রসেস করছে। প্রয়োজন হলে কোডের জন্য এখানে মেসেজ দেওয়া হবে।'
-                        })
-                    });
-                } catch (cfErr) {
-                    console.warn('CF order update error:', cfErr);
-                }
-
-                const cu = (window.FB && window.FB.auth && window.FB.auth.currentUser) || (window.auth && window.auth.currentUser) || null;
-                const uName = (cu && cu.displayName) || (window.ppfb && window.ppfb.user && window.ppfb.user.name) || 'User';
-                const uEmail = (cu && cu.email) || (window.ppfb && window.ppfb.user && window.ppfb.user.email) || 'No Email';
-                const uUid = (cu && cu.uid) || (window.ppfb && window.ppfb.user && window.ppfb.user.uid) || '—';
-
-                if (window.FB && window.FB.db) {
-                    window.FB.setDoc(window.FB.doc(window.FB.db, 'orders', orderId), {
-                        uid: uUid,
-                        name: uName,
-                        email: uEmail,
-                        accEmail: email,
-                        accPass: pass,
-                        userTgId: tgId,
-                        status: 'pending',
-                        submittedAt: new Date()
-                    }, { merge: true }).catch(() => { });
-                }
-
-                // Send instant notification to Admin via Telegram Bot
-                const adminMsg = `🚨 <b>NEW PP TASK ORDER!</b>\n\n` +
-                    `🎮 <b>Game:</b> ${window._payGame || 'Task'}\n` +
-                    `👤 <b>User:</b> ${uName} (${uEmail})\n` +
-                    `🆔 <b>UID:</b> <code>${uUid}</code>\n` +
-                    `📧 <b>Gmail:</b> <code>${email}</code>\n` +
-                    `🔑 <b>Password:</b> <code>${pass}</code>\n` +
-                    `✈️ <b>User TG:</b> ${tgId || 'None'}\n` +
-                    `🆔 <b>Order ID:</b> <code>${orderId}</code>`;
-
-                sendTelegramMsg(ADMIN_TG_ID, adminMsg);
-
-                showAppLoader('Processing...');
-                try {
-                    await Promise.all([
-                        (function () {
-                            return new Promise((resolve) => {
-                                let settled = false;
-                                const to = setTimeout(() => { if (!settled) { settled = true; resolve(); } }, 5000);
-                                try {
-                                    if (!window.FB || !window.FB.db) { if (!settled) { settled = true; clearTimeout(to); resolve(); } return; }
-                                    const unsub = window.FB.snap(window.FB.doc(window.FB.db, 'orders', orderId), () => {
-                                        if (!settled) { settled = true; clearTimeout(to); try { unsub(); } catch (e) { } resolve(); }
-                                    }, () => { if (!settled) { settled = true; clearTimeout(to); resolve(); } });
-                                } catch (e) { if (!settled) { settled = true; clearTimeout(to); resolve(); } }
-                            });
-                        })(),
-                        new Promise(r => setTimeout(r, 1200))
-                    ]);
-                } catch (e) { }
-                hideAppLoader();
-                fillReceipt({
-                    title: 'Task Processing',
-                    msg: 'আপনার জিমেইল তথ্য ক্লাউড সার্ভারে পাঠানো হয়েছে। সার্ভার কাজ শুরু করেছে।',
-                    game: window._payGame || 'Task',
-                    logo: window._payGameLogo,
-                    method: 'PP Coins',
-                    amount: getTaskCoinCost() + ' Coins',
-                    trx: orderId,
-                    status: 'pending'
-                });
-                trackLiveOrder(orderId);
-                if (!window._completedOrders) window._completedOrders = new Set();
-                window._completedOrders.add(orderId);
-                try {
-                    const saved = JSON.parse(sessionStorage.getItem('ppm_completed_orders') || '[]');
-                    if (!saved.includes(orderId)) saved.push(orderId);
-                    sessionStorage.setItem('ppm_completed_orders', JSON.stringify(saved));
-                } catch (e) { }
-                window._currentOrderId = null;
-                window._currentOrderMeta = null;
-                document.getElementById('accEmail').value = '';
-                document.getElementById('accPass').value = '';
-                document.getElementById('accTgId').value = '';
-            } catch (e) {
-                console.warn(e);
-                toast(e && e.code === 'permission-denied' ? 'Submission blocked (rules publish hoyni) — pore abar try korun' : 'Submission failed: ' + (e.message || 'try again'));
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i> Submit';
-                if (window.lucide) lucide.createIcons();
-            }
-        }
-
-        // ==========================================
         // ==========================================
         // PP QUEST OFFICIAL APK DOWNLOAD URL (Sourced directly from Server Portal /api/quest/version R2 Link)
         const DEFAULT_PP_QUEST_R2_URL = 'https://pp-mod-auto-quest.onrender.com/download/PP_Quest.apk';
@@ -10709,138 +10190,10 @@
         let liveOrderUnsub = null;
         let cfOrderPollTimer = null;
         window._currentLiveOrderId = null;
-        window._activeCaptchaRenderKey = null;
-        window._captchaCountdownTimer = null;
-
-        function stripOrderSpecialTokens(raw) {
-            return (raw || '')
-                .toString()
-                .replace(/PROMPT_NUMBER:[^|]+\|DEVICE:[^|]+\|/i, '')
-                .replace(/CAPTCHA_IMG:[^|]+\|CAPTCHA_ID:[^|]+(?:\|ATTEMPT:[^|]+)?\|/i, '')
-                .replace(/\s*\(⏱️[^)]*\)/g, '')
-                .trim();
-        }
-
-        function parseOrderCaptchaInfo(ord) {
-            if (!ord || ord.status === 'completed' || ord.status === 'refunded' || ord.status === 'rejected') return null;
-            const raw = (ord.adminMsg || '').toString();
-            const mImg = raw.match(/CAPTCHA_IMG:([^|]+)/i);
-            const mId = raw.match(/CAPTCHA_ID:([^|]+)/i);
-            const mAtt = raw.match(/ATTEMPT:(\d+)/i);
-            const url = (mImg && mImg[1]) ? mImg[1].trim() : ((ord.captchaImage && String(ord.captchaImage).startsWith('http')) ? String(ord.captchaImage).trim() : '');
-            if (!url) return null;
-            const id = (mId && mId[1]) ? mId[1].trim() : String(ord.captchaId || '1');
-            const attempt = (mAtt && mAtt[1]) ? Number(mAtt[1]) : 1;
-            return { url, id, attempt };
-        }
-
-        window.reloadOrderCaptchaImg = function () {
-            const img = document.getElementById('orderCaptchaImg');
-            if (!img) return;
-            const base = img.getAttribute('data-base-src') || img.src.split('&r=')[0];
-            img.src = base + '&r=' + Date.now();
-        };
-
-        window.submitOrderCaptcha = async function (orderId, captchaId) {
-            const oid = (orderId || window._currentLiveOrderId || '').toString().trim();
-            const inputEl = document.getElementById('orderCaptchaInput');
-            const btnEl = document.getElementById('orderCaptchaSubmitBtn');
-            const errEl = document.getElementById('orderCaptchaInlineErr');
-            const answer = inputEl ? inputEl.value.trim() : '';
-
-            if (!answer) {
-                if (errEl) {
-                    errEl.textContent = '⚠️ ছবিতে থাকা লেখাটি আগে এখানে লিখুন!';
-                    errEl.classList.remove('hidden');
-                }
-                if (inputEl) inputEl.focus();
-                return;
-            }
-            if (errEl) errEl.classList.add('hidden');
-            if (inputEl) inputEl.disabled = true;
-            if (btnEl) {
-                btnEl.disabled = true;
-                btnEl.innerHTML = '<span class="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span> <span>বটে পাঠানো হচ্ছে...</span>';
-            }
-
-            try {
-                const res = await fetch('https://ppm-bot-auto.onrender.com/api/order/submit-captcha', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        orderId: oid,
-                        answer: answer,
-                        captchaId: captchaId || '',
-                        uid: (window.ppfb && window.ppfb.user && window.ppfb.user.uid) || (window.FB && window.FB.auth && window.FB.auth.currentUser && window.FB.auth.currentUser.uid) || (window.currentUser && window.currentUser.uid) || ''
-                    })
-                });
-                const data = await res.json().catch(() => ({ ok: res.ok }));
-
-                // সাইলেন্ট ব্যাকআপ হিসেবে Firestore ও Cloudflare-এও সেভ করা
-                try {
-                    if (window.FB && window.FB.db && oid) {
-                        window.FB.updateDoc(window.FB.doc(window.FB.db, 'orders', oid), {
-                            captchaAnswer: answer,
-                            captchaAnswerId: String(captchaId || '')
-                        }).catch(() => { });
-                    }
-                } catch (e) { }
-                try {
-                    if (window.CF_API && oid) {
-                        fetch(`${window.CF_API}/api/orders/update`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ orderId: oid, captchaAnswer: answer })
-                        }).catch(() => { });
-                    }
-                } catch (e) { }
-
-                if (data && data.ok) {
-                    window._activeCaptchaRenderKey = null;
-                    if (window._captchaCountdownTimer) { clearInterval(window._captchaCountdownTimer); window._captchaCountdownTimer = null; }
-                    const msgBox = document.getElementById('adminLiveMsgText');
-                    if (msgBox) {
-                        msgBox.innerHTML = `
-                            <div class="p-4 bg-indigo-50 border-2 border-indigo-200 rounded-2xl text-left space-y-2">
-                                <div class="flex items-center gap-2 text-indigo-800">
-                                    <span class="w-4 h-4 border-2 border-indigo-300 border-t-indigo-600 rounded-full animate-spin"></span>
-                                    <span class="text-xs font-black">ক্যাপচা কোড যাচাই করা হচ্ছে...</span>
-                                </div>
-                                <p class="text-xs font-bold text-slate-700 leading-relaxed">
-                                    আপনার লেখা <span class="px-1.5 py-0.5 rounded bg-white border border-indigo-200 font-mono text-indigo-700">${escH(answer)}</span> বটে পাঠানো হয়েছে। সঠিক হলে সাথে সাথে লগইন সম্পন্ন হবে, অনুগ্রহ করে লাইভ থাকুন...
-                                </p>
-                            </div>`;
-                    }
-                } else {
-                    if (inputEl) inputEl.disabled = false;
-                    if (btnEl) {
-                        btnEl.disabled = false;
-                        btnEl.innerHTML = '<span>✅ সাবমিট করুন (Verify Captcha)</span>';
-                    }
-                    if (errEl) {
-                        errEl.textContent = (data && data.error) ? data.error : 'সাবমিট করতে সমস্যা হয়েছে, আবার চেষ্টা করুন।';
-                        errEl.classList.remove('hidden');
-                    }
-                }
-            } catch (e) {
-                if (inputEl) inputEl.disabled = false;
-                if (btnEl) {
-                    btnEl.disabled = false;
-                    btnEl.innerHTML = '<span>✅ সাবমিট করুন (Verify Captcha)</span>';
-                }
-                if (errEl) {
-                    errEl.textContent = 'নেটওয়ার্ক এরর! ইন্টারনেট চেক করে আবার সাবমিট দিন।';
-                    errEl.classList.remove('hidden');
-                }
-            }
-        };
-
         function trackLiveOrder(orderId) {
             if (!orderId) return;
             if (window._completedOrders && window._completedOrders.has(orderId)) return;
             window._currentLiveOrderId = orderId;
-            window._activeCaptchaRenderKey = null;
-            if (window._captchaCountdownTimer) { clearInterval(window._captchaCountdownTimer); window._captchaCountdownTimer = null; }
             if (liveOrderUnsub) liveOrderUnsub();
             if (cfOrderPollTimer) { clearInterval(cfOrderPollTimer); cfOrderPollTimer = null; }
             if (window.liveSecTick) { clearInterval(window.liveSecTick); window.liveSecTick = null; }
@@ -10936,13 +10289,9 @@
             if (msgBox && ord.adminMsg) {
                 const rawMsg = (ord.adminMsg || '').replace(/\s*\(⏱️[^)]*\)/g, '').trim();
                 const isRefundOrCancel = (ord.status === 'refunded' || ord.status === 'rejected');
-                const captchaInfo = parseOrderCaptchaInfo(ord);
 
                 if (isRefundOrCancel) {
-                    window._activeCaptchaRenderKey = null;
-                    if (window._captchaCountdownTimer) { clearInterval(window._captchaCountdownTimer); window._captchaCountdownTimer = null; }
-
-                    let lines = stripOrderSpecialTokens(rawMsg)
+                    let lines = String(rawMsg || '').replace(/PROMPT_NUMBER:[^|]+\|DEVICE:[^|]+\|/i, '').replace(/\s*\(⏱️[^)]*\)/g, '').trim()
                         .replace(/bot-e paowa jayni/gi, 'পাওয়া যায়নি')
                         .replace(/bot/gi, 'সার্ভার')
                         .split('\n')
@@ -10986,90 +10335,8 @@
                                 </button>
                             </div>` : ''}
                         </div>`;
-                } else if (captchaInfo) {
-                    const oid = ord.id || window._currentLiveOrderId || '';
-                    const renderKey = `${oid}_${captchaInfo.id}`;
-                    // ইউজার টাইপ করার সময় ১.২ সেকেন্ডের পোলিংয়ে ইনপুট যেন রিসেট বা ফোকাস নষ্ট না হয়!
-                    if (window._activeCaptchaRenderKey === renderKey && document.getElementById('orderCaptchaInput')) {
-                        // Already rendered for this exact captcha image — preserve user's input & focus!
-                    } else {
-                        window._activeCaptchaRenderKey = renderKey;
-                        const attBadge = captchaInfo.attempt > 1 ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-black border border-amber-400/30">Attempt #${captchaInfo.attempt}</span>` : '';
-                        msgBox.innerHTML = `
-                            <div class="p-4 bg-gradient-to-b from-slate-900 to-slate-950 rounded-2xl text-center space-y-3 shadow-lg border border-amber-400/40 text-white">
-                                <div class="flex items-center justify-between gap-2 flex-wrap">
-                                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400/15 text-amber-300 text-[10.5px] font-extrabold border border-amber-400/30">
-                                        <span>🧩</span>
-                                        <span>Google Captcha Verification</span>
-                                    </div>
-                                    <div class="flex items-center gap-1.5">
-                                        ${attBadge}
-                                        <span id="orderCaptchaTimer" class="px-2 py-0.5 rounded-full bg-white/10 text-slate-200 text-[10px] font-mono font-bold border border-white/15">⏱ 90s</span>
-                                    </div>
-                                </div>
-
-                                <p class="text-xs font-bold text-slate-200 leading-snug">
-                                    নিচের ছবিতে থাকা লেখাগুলো দেখে নিচের বক্সে সঠিকভাবে লিখে <span class="text-emerald-400 font-black">সাবমিট</span> দিন:
-                                </p>
-
-                                <div class="relative bg-white rounded-xl p-2.5 shadow-inner border-2 border-amber-400/50 flex flex-col items-center justify-center min-h-[92px]">
-                                    <img id="orderCaptchaImg"
-                                         src="${escH(captchaInfo.url)}"
-                                         data-base-src="${escH(captchaInfo.url)}"
-                                         alt="Captcha Image"
-                                         class="max-h-36 w-auto mx-auto rounded-lg object-contain select-none"
-                                         onerror="this.alt='ছবি লোড হয়নি — রিলোড বাটনে চাপুন';" />
-                                    <button type="button" onclick="reloadOrderCaptchaImg()" class="mt-2 text-[10.5px] font-extrabold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 cursor-pointer">
-                                        <span>↻ ছবি স্পষ্ট না এলে রিলোড করুন</span>
-                                    </button>
-                                </div>
-
-                                <div class="space-y-2 text-left">
-                                    <input id="orderCaptchaInput"
-                                           type="text"
-                                           autocomplete="off"
-                                           autocorrect="off"
-                                           autocapitalize="off"
-                                           spellcheck="false"
-                                           placeholder="ছবিতে থাকা লেখাটি এখানে লিখুন..."
-                                           onkeydown="if(event.key==='Enter'){ event.preventDefault(); submitOrderCaptcha('${escH(oid)}', '${escH(captchaInfo.id)}'); }"
-                                           class="w-full px-3.5 py-3 rounded-xl bg-white text-slate-900 font-extrabold text-sm tracking-wider text-center border-2 border-amber-400 focus:outline-none focus:ring-4 focus:ring-amber-400/30 placeholder:text-slate-400 placeholder:font-semibold placeholder:tracking-normal" />
-                                    <p id="orderCaptchaInlineErr" class="hidden text-[11px] font-bold text-rose-400 text-center"></p>
-                                    <button id="orderCaptchaSubmitBtn"
-                                            type="button"
-                                            onclick="submitOrderCaptcha('${escH(oid)}', '${escH(captchaInfo.id)}')"
-                                            class="w-full py-3 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-black rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-emerald-500/25 cursor-pointer transition-all active:scale-98">
-                                        <span>✅ সাবমিট করুন (Verify Captcha)</span>
-                                    </button>
-                                </div>
-                            </div>`;
-
-                        // ৯০ সেকেন্ড কাউন্টডাউন টাইমার
-                        if (window._captchaCountdownTimer) clearInterval(window._captchaCountdownTimer);
-                        let secLeft = 90;
-                        window._captchaCountdownTimer = setInterval(() => {
-                            secLeft--;
-                            const tEl = document.getElementById('orderCaptchaTimer');
-                            if (!tEl) {
-                                clearInterval(window._captchaCountdownTimer);
-                                window._captchaCountdownTimer = null;
-                                return;
-                            }
-                            if (secLeft <= 0) {
-                                tEl.textContent = '⏱ 0s';
-                                clearInterval(window._captchaCountdownTimer);
-                                window._captchaCountdownTimer = null;
-                            } else {
-                                tEl.textContent = `⏱ ${secLeft}s`;
-                                if (secLeft <= 20) tEl.className = 'px-2 py-0.5 rounded-full bg-rose-500/25 text-rose-300 text-[10px] font-mono font-bold border border-rose-400/40';
-                            }
-                        }, 1000);
-                    }
                 } else {
-                    window._activeCaptchaRenderKey = null;
-                    if (window._captchaCountdownTimer) { clearInterval(window._captchaCountdownTimer); window._captchaCountdownTimer = null; }
-
-                    const cleanTxt = stripOrderSpecialTokens(rawMsg);
+                    const cleanTxt = String(rawMsg || '').replace(/PROMPT_NUMBER:[^|]+\|DEVICE:[^|]+\|/i, '').replace(/\s*\(⏱️[^)]*\)/g, '').trim();
                     const isCompleted = (ord.status === 'completed');
                     const isLoginSuccess = cleanTxt.includes('লগইন সফল') || cleanTxt.includes('confirmed from your phone') || cleanTxt.includes('unlocking task') || (ord.gamerName && ord.gamerName.length > 1);
 
@@ -11190,100 +10457,7 @@
                 retryBox.classList.toggle('hidden', !isRetryable);
             }
 
-            const credActionBox = document.getElementById('orderCredActionBox');
-            if (credActionBox) {
-                const isDep = ord.kind === 'deposit' || ord.type === 'deposit' || (ord.id && String(ord.id).startsWith('DEP-'));
-                if (isDep || isQid || !hasPassword) credActionBox.classList.add('hidden');
-                else credActionBox.classList.toggle('hidden', ord.status !== 'pending');
-            }
         }
-
-        window.openOrderCredEditModal = function () {
-            const orderId = window._currentOrderId;
-            if (!orderId) { toast('অর্ডার আইডি পাওয়া যায়নি!'); return; }
-            const emInp = document.getElementById('editAccEmail');
-            const passInp = document.getElementById('editAccPass');
-            if (emInp) emInp.value = '';
-            if (passInp) passInp.value = '';
-            const m = document.getElementById('orderCredEditModal');
-            if (m) {
-                m.classList.remove('hidden');
-                if (window.lucide) lucide.createIcons();
-            }
-        };
-
-        window.closeOrderCredEditModal = function () {
-            const m = document.getElementById('orderCredEditModal');
-            if (m) m.classList.add('hidden');
-        };
-
-        window.toggleEditPass = function () {
-            const p = document.getElementById('editAccPass');
-            if (p) p.type = (p.type === 'password' ? 'text' : 'password');
-        };
-
-        window.saveOrderCredEdit = async function () {
-            const orderId = window._currentOrderId;
-            if (!orderId) { toast('Order ID missing!'); return; }
-            const email = (document.getElementById('editAccEmail').value || '').trim().replace(/\s+/g, '');
-            const pass = (document.getElementById('editAccPass').value || '').trim();
-            if (!email || !pass) {
-                toast('নতুন Gmail ও Password দুটিই পূরণ করুন!');
-                return;
-            }
-            const btn = document.getElementById('btnSaveOrderCred');
-            if (btn) { btn.disabled = true; btn.textContent = 'Updating...'; }
-            try {
-                // ১. Cloudflare D1 আপডেট
-                try {
-                    await fetch(`${CF_API}/api/orders/update`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            orderId: orderId,
-                            accEmail: email,
-                            accPass: pass,
-                            status: 'pending',
-                            adminMsg: '🔄 ইউজার জিমেইল ও পাসওয়ার্ড পরিবর্তন করেছেন। নতুন তথ্যে লগইন চেষ্টা করা হচ্ছে...'
-                        })
-                    });
-                } catch (cfE) { console.warn('CF cred update err:', cfE); }
-
-                // ২. Firestore আপডেট
-                if (window.FB && window.FB.db) {
-                    await window.FB.setDoc(window.FB.doc(window.FB.db, 'orders', orderId), {
-                        accEmail: email,
-                        accPass: pass,
-                        status: 'pending',
-                        adminMsg: '🔄 ইউজার জিমেইল ও পাসওয়ার্ড পরিবর্তন করেছেন। নতুন তথ্যে লগইন চেষ্টা করা হচ্ছে...',
-                        resubmittedAt: new Date()
-                    }, { merge: true });
-                }
-
-                // ৩. টেলিগ্রাম বোটে অ্যাডমিনকে তাৎক্ষণিক নোটিফিকেশন
-                const cu = (window.FB && window.FB.auth && window.FB.auth.currentUser) || (window.auth && window.auth.currentUser) || null;
-                const uName = (cu && cu.displayName) || (window.ppfb && window.ppfb.user && window.ppfb.user.name) || 'User';
-                const uEmail = (cu && cu.email) || (window.ppfb && window.ppfb.user && window.ppfb.user.email) || 'No Email';
-                const uUid = (cu && cu.uid) || (window.ppfb && window.ppfb.user && window.ppfb.user.uid) || '—';
-                const alertMsg = `🔄 <b>[CREDENTIALS UPDATED BY USER]</b>\n\n` +
-                    `🎮 <b>Game:</b> ${window._payGame || 'Task'}\n` +
-                    `👤 <b>User:</b> ${uName} (${uEmail})\n` +
-                    `🆔 <b>UID:</b> <code>${uUid}</code>\n` +
-                    `📧 <b>NEW Gmail:</b> <code>${email}</code>\n` +
-                    `🔑 <b>NEW Password:</b> <code>${pass}</code>\n` +
-                    `🆔 <b>Order ID:</b> <code>${orderId}</code>`;
-                sendTelegramMsg(ADMIN_TG_ID, alertMsg);
-
-                closeOrderCredEditModal();
-                toast('✅ নতুন ইমেইল ও পাসওয়ার্ড সার্ভার ও বোটে পাঠানো হয়েছে!');
-            } catch (err) {
-                console.error(err);
-                toast('আপডেট ব্যর্থ হয়েছে: ' + (err.message || 'Error'));
-            } finally {
-                if (btn) { btn.disabled = false; btn.innerHTML = '<i data-lucide="check" class="w-3.5 h-3.5"></i> আপডেট করুন'; }
-                if (window.lucide) lucide.createIcons();
-            }
-        };
 
         window.triggerTaskRetry = async () => {
             const orderId = window._currentOrderId;
@@ -12822,16 +11996,6 @@
                 }, () => applyConfig({}));
             } catch (e) { applyConfig({}); }
 
-            try {
-                onSnapshot(doc(db, 'config', 'star_buy'), (snap) => {
-                    try {
-                        const d = snap.exists() ? snap.data() : {};
-                        window._starBuyCfg = d;
-                        if (window.renderStarBuyClient) window.renderStarBuyClient();
-                        if (window.calcStarSellTaka) window.calcStarSellTaka();
-                    } catch (e) { console.warn('star_buy snap error', e); }
-                }, (err) => console.warn('star_buy err', err));
-            } catch (e) { }
             // Cloudflare Edge Cache + Render RAM Fallback (৫০ লাখ রিড ফ্রি কোটা — Firebase ০ রিড!)
             async function loadFromPublicServerCache() {
                 // ১. ক্যাশ মেমোরি থেকে তাৎক্ষণিক গেম ও কনফিগ লোড
@@ -12968,105 +12132,6 @@
                 }
             }, 120000);
 
-                        /* ---------- STAR BUY CLIENT CONTROLLER & CALCULATOR ---------- */
-            function getStarBuyCardHtml(cfg) {
-                const c = cfg || window._starBuyCfg || {};
-                const enabled = c.enabled !== false;
-                const rate = c.rate_bdt_per_star !== undefined ? c.rate_bdt_per_star : 1.30;
-                const minStars = c.min_stars || 50;
-                const maxLimit = c.max_stars_limit || 1000;
-                const bought = c.bought_stars || 0;
-                const isFull = bought >= maxLimit || !enabled;
-                const remaining = Math.max(0, maxLimit - bought);
-
-                const badgeStatus = isFull
-                    ? '<span class="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200">❌ কোটা পূর্ণ / বন্ধ</span>'
-                    : '<span class="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> লাইভ ডিল</span>';
-
-                const btnHtml = isFull
-                    ? '<button disabled class="w-full py-2.5 rounded-xl bg-slate-100 text-slate-400 font-extrabold text-xs cursor-not-allowed border border-slate-200">বর্তমানে কোটা পূর্ণ (বন্ধ)</button>'
-                    : `<button onclick="openStarSellScreen()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 active:scale-98 text-white font-black text-xs shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer">
-                        <span class="text-sm">⭐</span> স্টার সেল করুন (রেট: ৳${rate})
-                       </button>`;
-
-                return `
-                <div class="bg-gradient-to-br from-amber-500/10 via-yellow-500/5 to-white border-2 border-amber-300 rounded-2xl p-3.5 space-y-3 shadow-xs relative overflow-hidden" style="border-top: 4px solid #f59e0b">
-                    <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-2">
-                            <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center flex-shrink-0 text-lg shadow-inner">
-                                ⭐
-                            </div>
-                            <div>
-                                <h3 class="text-xs sm:text-sm font-black text-slate-900 leading-tight">Telegram Star Sell</h3>
-                                <p class="text-[10px] text-amber-800 font-semibold">অ্যাডমিনের কাছে স্টার বিক্রি করে সরাসরি টাকা নিন</p>
-                            </div>
-                        </div>
-                        ${badgeStatus}
-                    </div>
-
-                    <div class="grid grid-cols-3 gap-2 text-center bg-white/80 backdrop-blur-xs p-2 rounded-xl border border-amber-200/60">
-                        <div>
-                            <p class="text-[9px] font-bold uppercase text-slate-400">প্রতি স্টার</p>
-                            <p class="text-xs font-black text-emerald-700">৳ ${rate}</p>
-                        </div>
-                        <div>
-                            <p class="text-[9px] font-bold uppercase text-slate-400">মিনিমাম</p>
-                            <p class="text-xs font-black text-slate-800">${minStars} Stars</p>
-                        </div>
-                        <div>
-                            <p class="text-[9px] font-bold uppercase text-slate-400">কোটা বাকি</p>
-                            <p class="text-xs font-black text-amber-700">${remaining} Stars</p>
-                        </div>
-                    </div>
-
-                    <div class="pt-0.5">
-                        ${btnHtml}
-                    </div>
-                </div>`;
-            }
-            window.getStarBuyCardHtml = getStarBuyCardHtml;
-
-            function renderStarBuyClient() {
-                const cfg = window._starBuyCfg || {};
-                const rate = cfg.rate_bdt_per_star !== undefined ? cfg.rate_bdt_per_star : 1.30;
-                const minStars = cfg.min_stars || 50;
-                const maxLimit = cfg.max_stars_limit || 1000;
-                const bought = cfg.bought_stars || 0;
-                const remaining = Math.max(0, maxLimit - bought);
-                const isFull = bought >= maxLimit || cfg.enabled === false;
-
-                const rDisp = document.getElementById('starSellRateDisplay');
-                const mDisp = document.getElementById('starSellMinDisplay');
-                const remDisp = document.getElementById('starSellRemainingDisplay');
-                const tgDisp = document.getElementById('starSellAdminTg');
-                const tgLink = document.getElementById('starSellTgLink');
-                const noticeDisp = document.getElementById('starSellNoticeText');
-                const closedAlert = document.getElementById('starSellClosedAlert');
-                const formCard = document.getElementById('starSellFormCard');
-                const quotaPill = document.getElementById('starSellQuotaPill');
-
-                if (rDisp) rDisp.textContent = '৳ ' + rate;
-                if (mDisp) mDisp.textContent = minStars;
-                if (remDisp) remDisp.textContent = remaining + ' Stars';
-                const adminTg = cfg.receiver_tg || '@Blackmoney54';
-                if (tgDisp) tgDisp.textContent = adminTg;
-                if (tgLink) tgLink.href = 'https://t.me/' + adminTg.replace('@', '').trim();
-                if (noticeDisp) {
-                    const aTime = cfg.approval_time ? escH(cfg.approval_time) : '২৪ থেকে ৪৮ ঘণ্টার মধ্যে';
-                    noticeDisp.innerHTML = `সাবমিট করার পর অ্যাডমিন আপনার পাঠানো স্টার ও ইনবক্সের স্ক্রিনশট ভেরিফাই করে <b>${aTime}</b> আপনার অ্যাকাউন্টের <b>৳ টাকা ওয়ালেটে (Taka Balance)</b> সরাসরি টাকা যুক্ত করে দেবে।`;
-                }
-
-                if (closedAlert) closedAlert.classList.toggle('hidden', !isFull);
-                if (formCard) formCard.classList.toggle('opacity-50', isFull);
-                if (quotaPill) {
-                    quotaPill.className = isFull
-                        ? 'px-2.5 py-1 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-[10px] font-black flex items-center gap-1 flex-shrink-0'
-                        : 'px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-black flex items-center gap-1 flex-shrink-0';
-                    quotaPill.innerHTML = isFull ? '<span>❌ কোটা পূর্ণ</span>' : '<span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> <span>অফিশিয়াল ডিল</span>';
-                }
-            }
-            window.renderStarBuyClient = renderStarBuyClient;
-
             window.triggerEditProfileSkeleton = () => {
                 const skel = document.getElementById('editProfileSkeleton');
                 const cont = document.getElementById('editProfileContent');
@@ -13103,240 +12168,6 @@
                         }
                     }
                 } catch (err) { }
-            };
-
-            window.openStarSellScreen = () => {
-                showScreen('screenStarSell');
-                renderStarBuyClient();
-                calcStarSellTaka();
-                const sc = document.getElementById('screenStarSell');
-                if (sc) sc.scrollTop = 0;
-                if (window.lucide) lucide.createIcons();
-            };
-
-            window.calcStarSellTaka = () => {
-                const inp = document.getElementById('starSellInput');
-                const errBox = document.getElementById('starSellInputError');
-                const errTxt = document.getElementById('starSellInputErrorText');
-                const totalEl = document.getElementById('starSellTotalTaka');
-                const formulaEl = document.getElementById('starSellCalcFormula');
-                const reminderEl = document.getElementById('starSellSendReminder');
-                const submitBtn = document.getElementById('btnSubmitStarDeal');
-
-                const cfg = window._starBuyCfg || {};
-                const rate = Number(cfg.rate_bdt_per_star) || 1.30;
-                const minStars = Number(cfg.min_stars) || 50;
-                const maxLimit = Number(cfg.max_stars_limit) || 1000;
-                const bought = Number(cfg.bought_stars) || 0;
-                const remaining = Math.max(0, maxLimit - bought);
-                const isFull = bought >= maxLimit || cfg.enabled === false;
-
-                const val = parseInt(inp ? inp.value : 0) || 0;
-
-                if (reminderEl) reminderEl.textContent = val > 0 ? (val + ' টি') : 'সঠিক পরিমাণ';
-
-                let error = '';
-                if (isFull) {
-                    error = 'বর্তমানে স্টার কেনা বন্ধ রয়েছে (কোটা পূর্ণ)!';
-                } else if (val > 0) {
-                    if (val % 10 !== 0) {
-                        error = '⚠️ স্টার অবশ্যই ১০ এর গুণিতক হতে হবে (যেমন: ১০, ২০, ৩০, ৫০...)! ১১, ৫৪ ইত্যাদি চলবে না।';
-                    } else if (val < minStars) {
-                        error = `⚠️ মিনিমাম ${minStars} টি স্টার সেল করতে হবে!`;
-                    } else if (val > remaining) {
-                        error = `⚠️ অবশিষ্ট কোটা মাত্র ${remaining} টি স্টার!`;
-                    }
-                }
-
-                if (errBox && errTxt) {
-                    if (error) {
-                        errTxt.textContent = error;
-                        errBox.classList.remove('hidden');
-                        if (inp) {
-                            inp.classList.add('border-rose-500', 'bg-rose-50/50');
-                            inp.classList.remove('border-slate-200', 'border-amber-500');
-                        }
-                    } else {
-                        errBox.classList.add('hidden');
-                        if (inp) {
-                            inp.classList.remove('border-rose-500', 'bg-rose-50/50');
-                            inp.classList.add(val > 0 ? 'border-amber-500' : 'border-slate-200');
-                        }
-                    }
-                }
-
-                const totalTaka = (val > 0 && !error) ? (val * rate).toFixed(2) : '0.00';
-                if (totalEl) totalEl.textContent = '৳ ' + totalTaka;
-                if (formulaEl) formulaEl.textContent = `${val} Stars × ৳${rate}`;
-
-                if (submitBtn) {
-                    const isDisabled = isFull || val < minStars || !!error;
-                    submitBtn.disabled = isDisabled;
-                    submitBtn.classList.toggle('opacity-50', isDisabled);
-                    submitBtn.classList.toggle('cursor-not-allowed', isDisabled);
-                }
-            };
-
-            window.adjustStarInput = (amount) => {
-                const inp = document.getElementById('starSellInput');
-                if (!inp) return;
-                const cur = parseInt(inp.value) || 0;
-                const next = Math.max(10, Math.floor((cur + amount) / 10) * 10);
-                inp.value = next;
-                calcStarSellTaka();
-            };
-
-            window.setStarInputMax = () => {
-                const inp = document.getElementById('starSellInput');
-                if (!inp) return;
-                const cfg = window._starBuyCfg || {};
-                const maxLimit = Number(cfg.max_stars_limit) || 1000;
-                const bought = Number(cfg.bought_stars) || 0;
-                const remaining = Math.max(0, maxLimit - bought);
-                const rounded = Math.floor(remaining / 10) * 10;
-                inp.value = rounded > 0 ? rounded : 10;
-                calcStarSellTaka();
-            };
-
-            window._starPayoutMethod = 'bKash';
-            window.selectStarPayoutMethod = (method) => {
-                window._starPayoutMethod = method;
-                const lbl = document.getElementById('starPayoutMethodLabel');
-                if (lbl) lbl.textContent = method === 'bKash' ? 'বিকাশ' : (method === 'Nagad' ? 'নগদ' : 'রকেট');
-                ['bKash', 'Nagad', 'Rocket'].forEach(m => {
-                    const btn = document.getElementById('btnStarPay-' + m);
-                    if (!btn) return;
-                    const isSel = m === method;
-                    if (m === 'bKash') {
-                        btn.className = isSel ? 'star-pay-btn py-2 px-2 rounded-xl border-2 border-pink-500 bg-pink-50/70 text-pink-900 text-xs font-black flex items-center justify-center gap-1 cursor-pointer transition-all' : 'star-pay-btn py-2 px-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-all';
-                    } else if (m === 'Nagad') {
-                        btn.className = isSel ? 'star-pay-btn py-2 px-2 rounded-xl border-2 border-orange-500 bg-orange-50/70 text-orange-900 text-xs font-black flex items-center justify-center gap-1 cursor-pointer transition-all' : 'star-pay-btn py-2 px-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-all';
-                    } else {
-                        btn.className = isSel ? 'star-pay-btn py-2 px-2 rounded-xl border-2 border-purple-500 bg-purple-50/70 text-purple-900 text-xs font-black flex items-center justify-center gap-1 cursor-pointer transition-all' : 'star-pay-btn py-2 px-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer transition-all';
-                    }
-                });
-            };
-
-            window.submitStarDeal = async (btn) => {
-                const curUser = (window.ppfb && window.ppfb.user) || (window.FB && window.FB.auth && window.FB.auth.currentUser) || (window.auth && window.auth.currentUser) || null;
-                if (!curUser) {
-                    toast('⚠️ স্টার সেল করতে আগে লগইন করুন!');
-                    showScreen('screenLogin');
-                    return;
-                }
-
-                const cfg = window._starBuyCfg || {};
-                const rate = Number(cfg.rate_bdt_per_star) || 1.30;
-                const minStars = Number(cfg.min_stars) || 50;
-                const maxLimit = Number(cfg.max_stars_limit) || 1000;
-                const bought = Number(cfg.bought_stars) || 0;
-                const remaining = Math.max(0, maxLimit - bought);
-                const isFull = bought >= maxLimit || cfg.enabled === false;
-
-                if (isFull) {
-                    toast('⚠️ বর্তমানে স্টার কোটা পূর্ণ / ডিল বন্ধ রয়েছে!');
-                    return;
-                }
-
-                const inp = document.getElementById('starSellInput');
-                const stars = parseInt(inp ? inp.value : 0) || 0;
-
-                if (stars <= 0) {
-                    toast('⚠️ কয়টি স্টার সেল করবেন তা লিখুন!');
-                    return;
-                }
-                if (stars % 10 !== 0) {
-                    toast('⚠️ স্টার অবশ্যই ১০ এর গুণিতক (১০, ২০, ৩০, ৫০...) হতে হবে! ১১, ৫৪ ইত্যাদি চলবে না।');
-                    return;
-                }
-                if (stars < minStars) {
-                    toast(`⚠️ মিনিমাম ${minStars} টি স্টার সেল করতে হবে!`);
-                    return;
-                }
-                if (stars > remaining) {
-                    toast(`⚠️ অবশিষ্ট কোটা মাত্র ${remaining} টি স্টার!`);
-                    return;
-                }
-
-                const tgEl = document.getElementById('starUserTg');
-                const userTg = (tgEl ? tgEl.value : '').trim();
-                if (!userTg) {
-                    toast('⚠️ আপনার টেলিগ্রাম ইউজারনেম দিন (যেখান থেকে স্টার ও স্ক্রিনশট পাঠিয়েছেন)!');
-                    if (tgEl) tgEl.focus();
-                    return;
-                }
-
-                const fileInput = document.getElementById('starProofFile');
-                const urlInput = document.getElementById('starProofUrl');
-                let proofUrl = (urlInput ? urlInput.value : '').trim();
-
-                const origHtml = btn ? btn.innerHTML : '';
-                if (btn) { btn.disabled = true; btn.innerHTML = 'প্রসেসিং হচ্ছে...'; }
-
-                try {
-                    // যদি ইউজার ছবি সিলেক্ট করে থাকে, তবে তা ক্যানভাস দিয়ে কম্প্রেস করে ডেটা ইউআরএল বানাই
-                    if (fileInput && fileInput.files && fileInput.files[0]) {
-                        try {
-                            proofUrl = await new Promise((resolve, reject) => {
-                                const reader = new FileReader();
-                                reader.onload = (e) => {
-                                    const img = new Image();
-                                    img.onload = () => {
-                                        const maxW = 720;
-                                        const scale = Math.min(1, maxW / (img.width || maxW));
-                                        const cv = document.createElement('canvas');
-                                        cv.width = Math.max(1, Math.round((img.width || maxW) * scale));
-                                        cv.height = Math.max(1, Math.round((img.height || maxW) * scale));
-                                        const ctx = cv.getContext('2d');
-                                        ctx.drawImage(img, 0, 0, cv.width, cv.height);
-                                        resolve(cv.toDataURL('image/jpeg', 0.72));
-                                    };
-                                    img.onerror = () => reject(new Error('ইমেজ রিড করতে ব্যর্থ হয়েছে'));
-                                    img.src = e.target.result;
-                                };
-                                reader.onerror = () => reject(new Error('ফাইল রিড করতে সমস্যা হয়েছে'));
-                                reader.readAsDataURL(fileInput.files[0]);
-                            });
-                        } catch (imgErr) { console.warn('Proof image parse warn:', imgErr); }
-                    }
-
-                    const totalTaka = (stars * rate).toFixed(2);
-                    const dealData = {
-                        uid: curUser.uid,
-                        userEmail: curUser.email || '',
-                        userName: curUser.displayName || curUser.email || 'User',
-                        stars,
-                        rate,
-                        totalTaka,
-                        payoutType: 'taka_wallet',
-                        userTg,
-                        proofUrl: proofUrl || '',
-                        proofNote: 'Sent to admin Telegram inbox',
-                        status: 'pending',
-                        createdAt: serverTimestamp()
-                    };
-
-                    await addDoc(collection(db, 'star_deals'), dealData);
-
-                    toast('🎉 স্টার ডিল সফলভাবে সাবমিট হয়েছে! ইনবক্সের স্ক্রিনশট ভেরিফাই করে অ্যাডমিন আপনার টাকা ওয়ালেটে ব্যালেন্স দেবে।');
-
-                    // Reset form
-                    if (inp) inp.value = '';
-                    if (tgEl) tgEl.value = '';
-                    if (fileInput) fileInput.value = '';
-                    if (urlInput) urlInput.value = '';
-                    calcStarSellTaka();
-
-                    setTimeout(() => {
-                        goToProfile();
-                    }, 1400);
-
-                } catch (err) {
-                    console.error('Star deal submit error:', err);
-                    toast('সাবমিট ব্যর্থ: ' + (err.message || ''));
-                } finally {
-                    if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
-                }
             };
 
             window.ppfb.ev('app_open');
@@ -14976,10 +13807,6 @@
             if (fb) { fb.textContent = '?'; fb.classList.remove('hidden'); }
             const pb = document.getElementById('profileHeaderBalance');
             if (pb) pb.textContent = '0 Coins';
-            const pp = document.getElementById('profilePlayPoints');
-            if (pp) pp.textContent = '৳ 0';
-            const hp = document.getElementById('headerPlayPoints');
-            if (hp) hp.textContent = '৳ 0';
             const pn = document.getElementById('profileName');
             if (pn) pn.textContent = 'User';
             const pe = document.getElementById('profileHeaderEmail');
@@ -14998,7 +13825,7 @@
             if (moc) moc.textContent = 'No records yet';
 
             // 5. Clear credential and auth inputs
-            ['accEmail', 'accPass', 'accTgId', 'emEmail', 'emPass', 'emRegEmail', 'emRegPass', 'emRegName'].forEach(id => {
+            ['emEmail', 'emPass', 'emRegEmail', 'emRegPass', 'emRegName'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.value = '';
             });
@@ -16484,7 +15311,7 @@
             const directLogo = it.logo || it.gameLogo || it.icon || it.img;
             const matchedGameLogo = directLogo || findGameLogoByName(rawGame);
 
-            if (it.kind === 'TASK' || (matchedGameLogo && it.kind !== 'TOP-UP' && it.kind !== 'WITHDRAW' && it.kind !== 'REDEEM' && it.kind !== 'BUYACC')) {
+            if (it.kind === 'TASK' || (matchedGameLogo && it.kind !== 'TOP-UP' && it.kind !== 'WITHDRAW' && it.kind !== 'REDEEM')) {
                 const finalLogo = matchedGameLogo || PP;
                 return '<img src="' + escapeHtml(finalLogo) + '" referrerpolicy="no-referrer" class="hist-thumb object-cover rounded-xl shadow-2xs" loading="lazy" alt="Game" onerror="this.onerror=null;this.src=\'' + PP + '\'">';
             }
@@ -16496,26 +15323,12 @@
                 return '<img src="' + escapeHtml(finalMLogo) + '" referrerpolicy="no-referrer" class="hist-thumb object-contain bg-white p-1 rounded-xl shadow-2xs" loading="lazy" alt="Method" onerror="this.src=\'' + PP + '\'">';
             }
 
-            // ৩. উইথড্রল
-            if (it.kind === 'WITHDRAW') {
-                const wLogo = getMethodLogo(it.method) || getMethodLogo(it.account);
-                if (wLogo) {
-                    return '<img src="' + escapeHtml(wLogo) + '" referrerpolicy="no-referrer" class="hist-thumb object-contain bg-white p-1 rounded-xl shadow-2xs" loading="lazy" alt="Withdraw">';
-                }
-                return '<span class="hist-tile" style="background:linear-gradient(135deg,#059669,#047857)">৳</span>';
-            }
-
-            // ৪. কয়েন রিডিম বা এক্সচেঞ্জ
-            if (it.kind === 'REDEEM' || it.kind === 'SELL' || it.kind === 'PENDLIVE' || rawLower.includes('coin')) {
+            // ৩. কয়েন রিডিম
+            if (it.kind === 'REDEEM' || rawLower.includes('coin')) {
                 return '<img src="' + PP + '" referrerpolicy="no-referrer" class="hist-thumb object-contain bg-white p-1 rounded-xl shadow-2xs" loading="lazy" alt="PP Coin">';
             }
 
-            // ৫. অ্যাকাউন্ট ক্রয়
-            if (it.kind === 'BUYACC') {
-                return '<img src="' + PP + '" referrerpolicy="no-referrer" class="hist-thumb object-contain bg-white p-1 rounded-xl shadow-2xs" loading="lazy" alt="Account">';
-            }
-
-            // ৬. ডিফল্ট নিরাপদ লোগো ফলব্যাক
+            // ৪. ডিফল্ট নিরাপদ লোগো ফলব্যাক
             const fallbackLogo = matchedGameLogo || PP;
             return '<img src="' + escapeHtml(fallbackLogo) + '" referrerpolicy="no-referrer" class="hist-thumb object-cover rounded-xl shadow-2xs" loading="lazy" onerror="this.onerror=null;this.src=\'' + PP + '\'">';
         }
@@ -16544,23 +15357,18 @@
                 else if ((it.code || '') === 'APPDOWNLOAD') { title = '+1 Coin App Download'; info = escapeHtml(it.note || 'PP QUEST App Download'); }
                 else { title = 'Redeem ' + escapeHtml(it.code || ''); info = escapeHtml(it.code || ''); }
             }
-            else if (it.kind === 'WITHDRAW') { title = 'Withdraw ' + Number(it.points || 0) + ' Pts'; info = escapeHtml(it.method || '') + ' • ' + escapeHtml(it.account || ''); }
-            else if (it.kind === 'SELL') { title = 'Sold ' + Number(it.points || 0) + ' Points'; info = escapeHtml(it.packageTitle || (it.points + ' Points')) + ' • pending'; }
-            else if (it.kind === 'BUYACC') { title = 'Buy: ' + escapeHtml(it.packageTitle || 'Account'); info = escapeHtml(it.country || '') + ' • -' + Number(it.coinsCost || it.amount || 0) + ' Coins'; }
-            else if (it.kind === 'PENDLIVE') { title = '+' + Number(it.points || 0) + ' Points Live'; info = 'Pending matured • live added'; }
-            else if (it.kind === 'ADELL') { title = 'A DELL: ' + escapeHtml(it.title || 'Trade'); info = (it.status === 'completed' ? 'Deal Completed' : 'Deal Cancelled') + ' • ' + (it.coins || 0) + ' Coins'; }
-            const proofBtn = (it.kind === 'WITHDRAW' && it.proofUrl) ? '<div class="mt-1"><button onclick="openProof(\'' + it.id + '\')" class="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5 cursor-pointer">\u{1F9FE} Proof</button></div>' : '';
+            const proofBtn = '';
             const isClickable = it.kind === 'TASK' || it.kind === 'TOP-UP';
             const clickFn = it.kind === 'TASK' ? 'openOrderReceipt' : 'openTopupReceipt';
             return '<div ' + (isClickable ? 'onclick="' + clickFn + '(\'' + it.id + '\')"' : '') + ' class="bg-white border border-slate-200 rounded-xl px-3 py-2.5 flex items-center gap-2.5 ' + (isClickable ? 'cursor-pointer hover:border-amber-400 active:scale-98 transition-all' : '') + '">'
                 + histThumb(it)
                 + '<div class="flex-1 min-w-0"><p class="text-xs font-bold text-slate-800 truncate">' + title + '</p>'
                 + '<p class="text-[10px] text-slate-400 font-mono truncate">' + info + ' • ' + fmtDate(it.createdAt) + '</p></div>'
-                + '<div class="text-right flex-shrink-0"><p class="text-xs font-extrabold text-slate-900">' + (it.kind === 'WITHDRAW' ? ('-' + Number(it.points || 0) + ' Pts') : (it.kind === 'SELL' ? ('+' + Number(it.points || 0) + ' Pts') : (it.kind === 'BUYACC' ? ('-' + Number(it.coinsCost || it.amount || 0) + ' Coins') : (it.kind === 'PENDLIVE' ? ('+' + Number(it.points || 0) + ' Pts') : (Number(it.amount || 0) + (it.kind === 'TOP-UP' ? ' BDT' : ' Coins')))))) + '</p><div class="mt-1 flex items-center justify-end gap-1 flex-wrap">' + statusPill(it.status || (it.kind === 'PENDLIVE' ? 'completed' : 'pending')) + '</div>' + proofBtn + '</div>'
+                + '<div class="text-right flex-shrink-0"><p class="text-xs font-extrabold text-slate-900">' + (Number(it.amount || 0) + (it.kind === 'TOP-UP' ? ' BDT' : ' Coins')) + '</p><div class="mt-1 flex items-center justify-end gap-1 flex-wrap">' + statusPill(it.status || (it.kind === 'PENDLIVE' ? 'completed' : 'pending')) + '</div>' + proofBtn + '</div>'
                 + '</div>';
         };
         const histMs = x => getTimestampMs(x);
-        let histOrders = [], histDeps = [], histReds = [], histWd = [], histSell = [], histBuy = [], histPendLive = [];
+        let histOrders = [], histDeps = [], histReds = [];
         window._stopHistLive = () => {
             (window._histUnsubs || []).forEach(u => { try { u(); } catch (e) { } });
             window._histUnsubs = null;
@@ -16610,11 +15418,7 @@
             const allItems = [
                 ...keepFresh(histOrders).map(o => ({ kind: 'TASK', ...o })),
                 ...keepFresh(histDeps).map(d => ({ kind: 'TOP-UP', ...d })),
-                ...keepFresh(histReds).map(d => ({ kind: 'REDEEM', status: 'approved', ...d })),
-                ...keepFresh(histWd).map(d => ({ kind: 'WITHDRAW', ...d })),
-                ...keepFresh(histSell).map(d => ({ kind: 'SELL', ...d })),
-                ...keepFresh(histBuy).map(d => ({ kind: 'BUYACC', amount: d.coinsCost, ...d })),
-                ...keepFresh(histPendLive).map(d => ({ kind: 'PENDLIVE', ...d }))
+                ...keepFresh(histReds).map(d => ({ kind: 'REDEEM', status: 'approved', ...d }))
             ];
             const pendingItems = allItems.filter(isPendingItem).sort((a, b) => getTimestampMs(b) - getTimestampMs(a));
             const nonPendingItems = allItems.filter(x => !isPendingItem(x)).sort((a, b) => getTimestampMs(b) - getTimestampMs(a));
@@ -16830,15 +15634,12 @@
             });
             const mergedReds = Array.from(redsMap.values());
 
-            const sells = [];
-            const buys = [];
-            const pends = [];
             const nowMs = Date.now();
             const SIXTY_D = 60 * 24 * 3600 * 1000;
 
             // ৬০ দিনের পুরনো নন-পেন্ডিং ডাটা স্বয়ংক্রিয় ক্লিনআপ
             try {
-                const old = [['orders', fbOrders], ['deposits', deps], ['withdrawals', wds]];
+                const old = [['orders', fbOrders], ['deposits', deps]];
                 let del = 0;
                 for (const [col, arr] of old) {
                     for (const d of arr) {
@@ -16858,11 +15659,6 @@
             histOrders = mergedOrders;
             histDeps = mergedDeps;
             histReds = mergedReds;
-            histWd = wds || [];
-            histSell = sells;
-            histBuy = buys;
-            histPendLive = pends.filter(x => (x.status || '') === 'live');
-            try { window._histSell = histSell; window._histBuy = histBuy; } catch (e) { }
             return true;
         }
         window.fetchHistItems = fetchHistItems;
