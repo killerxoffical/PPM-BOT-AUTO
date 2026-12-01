@@ -4465,7 +4465,7 @@ export default {
         const slotsRes = await env.DB.prepare(`SELECT * FROM cloud_slots ORDER BY slotIndex ASC`).all().catch(() => ({ results: [] }));
         const allSlots = slotsRes?.results || [];
 
-        const walletsRes = await env.DB.prepare(`SELECT uid, name, email, balance FROM user_wallets`).all().catch(() => ({ results: [] }));
+        const walletsRes = await env.DB.prepare(`SELECT uid, name, email, balance, photo, avatar FROM user_wallets`).all().catch(() => ({ results: [] }));
         const walletMap = new Map();
         for (const w of (walletsRes?.results || [])) walletMap.set(w.uid, w);
 
@@ -4477,6 +4477,7 @@ export default {
               uid: s.uid,
               name: w.name || "User",
               email: w.email || "",
+              photo: w.photo || w.avatar || "",
               balance: roundCoin(w.balance || 0),
               slots: [],
               activeCount: 0,
@@ -4587,6 +4588,26 @@ export default {
           await env.DB.prepare(`UPDATE cloud_slots SET status = ?, expiresAt = ?, updatedAt = ? WHERE id = ?`).bind(nextSt, exp, now, slotId).run();
           return json({ ok: true, status: nextSt, expiresAt: exp, message: `Slot #${slot.slotIndex} unlocked.` });
         }
+      }
+
+      // Admin: Permanently Delete a Slot + clean bound QID/email
+      if (path === "/api/admin/cloud/slots/delete" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const slotId = String(body.slotId || "").trim();
+        if (!slotId) return json({ ok: false, error: "Missing slotId" }, 400);
+        const slot = await env.DB.prepare(`SELECT * FROM cloud_slots WHERE id = ? LIMIT 1`).bind(slotId).first().catch(() => null);
+        if (!slot) return json({ ok: false, error: "Slot not found" }, 404);
+
+        if (slot.code) {
+          await env.DB.prepare(`DELETE FROM pp_sync_vault WHERE code = ?`).bind(slot.code).run().catch(() => {});
+          await env.DB.prepare(`DELETE FROM g_tokens WHERE code = ?`).bind(slot.code).run().catch(() => {});
+        }
+        if (slot.email && slot.uid) {
+          await env.DB.prepare(`DELETE FROM pp_sync_vault WHERE LOWER(email) = ? AND uid = ?`).bind(slot.email.toLowerCase(), slot.uid).run().catch(() => {});
+          await env.DB.prepare(`DELETE FROM g_tokens WHERE LOWER(email) = ? AND uid = ?`).bind(slot.email.toLowerCase(), slot.uid).run().catch(() => {});
+        }
+        await env.DB.prepare(`DELETE FROM cloud_slots WHERE id = ?`).bind(slotId).run();
+        return json({ ok: true, message: `Slot #${slot.slotIndex} permanently deleted.` });
       }
 
       // 9. ৩০ দিনের পুরনো রেকর্ড ক্লিনআপ ম্যানুয়াল ট্রিগার
