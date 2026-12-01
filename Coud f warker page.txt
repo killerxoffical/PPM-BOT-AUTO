@@ -813,7 +813,7 @@ async function ensureTables(db) {
 }
 
 async function getCloudSlotPricing(db) {
-  const def = { unlockFee: 4, monthlyFee: 2, freeGrantDays: 20 };
+  const def = { unlockFee: 4, monthlyFee: 2, freeGrantDays: 30 };
   try {
     const row = await db.prepare(`SELECT data FROM app_cache WHERE id = 'cloud_slots_config' LIMIT 1`).first();
     if (row && row.data) {
@@ -821,7 +821,7 @@ async function getCloudSlotPricing(db) {
       return {
         unlockFee: Math.max(0, Number(parsed.unlockFee ?? 4)),
         monthlyFee: Math.max(0, Number(parsed.monthlyFee ?? 2)),
-        freeGrantDays: Math.max(1, Number(parsed.freeGrantDays ?? 20))
+        freeGrantDays: Math.max(1, Number(parsed.freeGrantDays ?? 30))
       };
     }
   } catch (e) {}
@@ -4291,7 +4291,7 @@ export default {
         const pricing = {
           unlockFee: Math.max(0, Number(p.unlockFee ?? 4)),
           monthlyFee: Math.max(0, Number(p.monthlyFee ?? 2)),
-          freeGrantDays: Math.max(1, Number(p.freeGrantDays ?? 20))
+          freeGrantDays: Math.max(1, Number(p.freeGrantDays ?? 30))
         };
         await env.DB.prepare(`
           INSERT INTO app_cache (id, data, updatedAt) VALUES ('cloud_slots_config', ?, ?)
@@ -4537,7 +4537,7 @@ export default {
         return json({ ok: true, slotId: slot.id, status: nextStatus, message: `Slot #${slot.slotIndex} reset! User can now add a new email.` });
       }
 
-      // Admin: Grant a Free Slot to user (0 Coins initially, expires after freeGrantDays [default 20d], then monthly fee applies)
+      // Admin: Grant a Free Slot to user (0 Coins initially, expires after freeGrantDays [default 30d], then monthly fee applies)
       if (path === "/api/admin/cloud/slots/grant" && request.method === "POST") {
         const body = await request.json().catch(() => ({}));
         const uid = String(body.uid || "").trim();
@@ -4545,7 +4545,7 @@ export default {
 
         const now = Date.now();
         const pricing = await getCloudSlotPricing(env.DB);
-        const days = Math.max(1, Number(body.days || pricing.freeGrantDays || 20));
+        const days = Math.max(1, Number(body.days || pricing.freeGrantDays || 30));
         await ensureAndSyncUserSlots(env.DB, uid, now);
         const maxRow = await env.DB.prepare(`SELECT MAX(slotIndex) AS mx FROM cloud_slots WHERE uid = ?`).bind(uid).first().catch(() => null);
         const nextIdx = Number(maxRow?.mx || 1) + 1;
