@@ -789,6 +789,92 @@ async function ensureTables(db) {
   `).run().catch(() => { });
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_cloud_vip_login ON cloud_vip_users(loginId);`).run().catch(() => { });
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_cloud_vip_exp ON cloud_vip_users(expiresAt);`).run().catch(() => { });
+
+  // Pay-Per-Slot PP CLOUD Slots (Slot #1 Free Forever; Paid/Granted Slots lock on expiry & require monthly coin renewal)
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS cloud_slots (
+      id TEXT PRIMARY KEY,
+      uid TEXT NOT NULL,
+      slotIndex INTEGER NOT NULL,
+      isFreeForever INTEGER DEFAULT 0,
+      isAdminGranted INTEGER DEFAULT 0,
+      status TEXT DEFAULT 'empty',
+      email TEXT DEFAULT '',
+      code TEXT DEFAULT '',
+      country TEXT DEFAULT 'US',
+      expiresAt INTEGER DEFAULT 0,
+      unlockedAt INTEGER DEFAULT 0,
+      createdAt INTEGER DEFAULT 0,
+      updatedAt INTEGER DEFAULT 0
+    )
+  `).run().catch(() => { });
+  await db.prepare(`CREATE INDEX IF NOT EXISTS idx_cloud_slots_uid ON cloud_slots(uid);`).run().catch(() => { });
+  await db.prepare(`CREATE INDEX IF NOT EXISTS idx_cloud_slots_code ON cloud_slots(code);`).run().catch(() => { });
+}
+
+async function getCloudSlotPricing(db) {
+  const def = { unlockFee: 4, monthlyFee: 2, freeGrantDays: 20 };
+  try {
+    const row = await db.prepare(`SELECT data FROM app_cache WHERE id = 'cloud_slots_config' LIMIT 1`).first();
+    if (row && row.data) {
+      const parsed = JSON.parse(row.data);
+      return {
+        unlockFee: Math.max(0, Number(parsed.unlockFee ?? 4)),
+        monthlyFee: Math.max(0, Number(parsed.monthlyFee ?? 2)),
+        freeGrantDays: Math.max(1, Number(parsed.freeGrantDays ?? 20))
+      };
+    }
+  } catch (e) {}
+  return def;
+}
+
+async function ensureAndSyncUserSlots(db, uid, now = Date.now()) {
+  const cleanUid = String(uid || "").trim();
+  if (!cleanUid) return [];
+
+  let rowsRes = await db.prepare(`SELECT * FROM cloud_slots WHERE uid = ? ORDER BY slotIndex ASC`).bind(cleanUid).all().catch(() => ({ results: [] }));
+  let slots = rowsRes?.results || [];
+
+  // Ensure Slot #1 (Free Forever) always exists for every user
+  if (slots.length === 0) {
+    const s1Id = `SLOT_${cleanUid}_1`;
+    await db.prepare(`
+      INSERT OR IGNORE INTO cloud_slots (id, uid, slotIndex, isFreeForever, isAdminGranted, status, email, code, country, expiresAt, unlockedAt, createdAt, updatedAt)
+      VALUES (?, ?, 1, 1, 0, 'empty', '', '', 'US', 0, ?, ?, ?)
+    `).bind(s1Id, cleanUid, now, now, now).run().catch(() => {});
+
+    // Migrate any existing vault accounts for this uid cleanly into slots
+    const legacy = await db.prepare(`SELECT code, email, country, createdAt FROM pp_sync_vault WHERE uid = ? AND status = 'active' ORDER BY createdAt ASC`).bind(cleanUid).all().catch(() => ({ results: [] }));
+    const legRows = legacy?.results || [];
+    for (let i = 0; i < legRows.length; i++) {
+      const acc = legRows[i];
+      if (!acc.email || !acc.code) continue;
+      if (i === 0) {
+        await db.prepare(`UPDATE cloud_slots SET status = 'active', email = ?, code = ?, country = ?, updatedAt = ? WHERE id = ?`)
+          .bind(acc.email, acc.code, (acc.country && acc.country !== 'GLOBAL') ? acc.country : 'US', now, s1Id).run().catch(() => {});
+      } else {
+        const idx = i + 1;
+        const sid = `SLOT_${cleanUid}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
+        await db.prepare(`
+          INSERT OR IGNORE INTO cloud_slots (id, uid, slotIndex, isFreeForever, isAdminGranted, status, email, code, country, expiresAt, unlockedAt, createdAt, updatedAt)
+          VALUES (?, ?, ?, 0, 0, 'active', ?, ?, ?, ?, ?, ?, ?)
+        `).bind(sid, cleanUid, idx, acc.email, acc.code, (acc.country && acc.country !== 'GLOBAL') ? acc.country : 'US', now + 30 * 86400000, now, acc.createdAt || now, now).run().catch(() => {});
+      }
+    }
+    rowsRes = await db.prepare(`SELECT * FROM cloud_slots WHERE uid = ? ORDER BY slotIndex ASC`).bind(cleanUid).all().catch(() => ({ results: [] }));
+    slots = rowsRes?.results || [];
+  }
+
+  // Auto-lock expired paid/granted slots
+  for (const s of slots) {
+    const isFree = Number(s.isFreeForever || 0) === 1;
+    const exp = Number(s.expiresAt || 0);
+    if (!isFree && exp > 0 && now > exp && s.status !== 'locked') {
+      await db.prepare(`UPDATE cloud_slots SET status = 'locked', updatedAt = ? WHERE id = ?`).bind(now, s.id).run().catch(() => {});
+      s.status = 'locked';
+    }
+  }
+  return slots;
 }
 
 export default {
@@ -1275,59 +1361,51 @@ export default {
         let existing = null;
         if (code) {
           existing = await env.DB.prepare(`SELECT * FROM pp_sync_vault WHERE code = ?`).bind(code).first().catch(() => null);
+          if (existing && uid && existing.uid && existing.uid !== uid) {
+            existing = null;
+            code = "";
+          }
         }
         if (!existing && email && email.includes("@")) {
           if (uid) {
             existing = await env.DB.prepare(`SELECT * FROM pp_sync_vault WHERE LOWER(email) = ? AND uid = ?`).bind(email, uid).first().catch(() => null);
-          }
-          if (!existing) {
+          } else {
             existing = await env.DB.prepare(`SELECT * FROM pp_sync_vault WHERE LOWER(email) = ?`).bind(email).first().catch(() => null);
           }
         }
 
-        // PP CLOUD VIP Enforcement: Active Subscription Check + Email Slot Limit (Basic 10 / Classic 25 / VIP Unlimited)
+        // PP CLOUD Pay-Per-Slot Enforcement (Slot #1 Free Forever; Extra slots require purchase & monthly unlock)
+        let targetSlot = null;
+        const reqSlotId = String(body.slotId || body.slot_id || "").trim();
         if (uid) {
-          const cloudUser = await env.DB.prepare(`SELECT * FROM cloud_vip_users WHERE uid = ? LIMIT 1`).bind(uid).first().catch(() => null);
-          if (cloudUser) {
-            const nowCheck = Date.now();
-            const st = computeCloudVipState(cloudUser, nowCheck);
-            if (st.state === "purged") {
-              await purgeExpiredCloudVipUsers(env.DB, uid, true);
-              return json({
-                ok: false,
-                cloudExpired: true,
-                purged: true,
-                error: "আপনার PP CLOUD সাবস্ক্রিপশনের মেয়াদ ৭ দিনের বেশি শেষ হওয়ায় সব সেভ করা ইমেইল মুছে গেছে। অ্যাডমিনের সাথে যোগাযোগ করুন।"
-              }, 403);
+          const nowSlot = Date.now();
+          const userSlots = await ensureAndSyncUserSlots(env.DB, uid, nowSlot);
+          if (reqSlotId) {
+            targetSlot = userSlots.find(s => s.id === reqSlotId);
+            if (!targetSlot) {
+              return json({ ok: false, error: "স্লটটি পাওয়া যায়নি বা আপনার অ্যাকাউন্টের নয়।" }, 403);
             }
-            if (!st.active) {
-              return json({
-                ok: false,
-                cloudExpired: st.expired,
-                inGrace: st.inGrace,
-                suspended: st.state === "suspended",
-                graceRemainingMs: st.graceRemainingMs,
-                error: st.state === "suspended"
-                  ? "আপনার PP CLOUD অ্যাকাউন্টটি সাসপেন্ড করা হয়েছে। অ্যাডমিনের সাথে যোগাযোগ করুন।"
-                  : "আপনার PP CLOUD সাবস্ক্রিপশনের মেয়াদ শেষ! রিনিউ করতে ৭ দিন সময় আছে, না করলে সব ডেটা মুছে যাবে।"
-              }, 403);
+            if (targetSlot.status === "locked") {
+              return json({ ok: false, slotLocked: true, error: "এই স্লটটি লক করা আছে! আনলক করতে কয়েন পে করুন।" }, 403);
             }
-            const maxSlots = Number(cloudUser.maxEmails);
-            if (maxSlots > 0) {
-              const savedAccs = await getCloudVipAccounts(env.DB, uid);
-              const isAlreadySavedForUser = savedAccs.some(a =>
-                (email && a.email && a.email.trim().toLowerCase() === email) ||
-                (code && a.code && a.code === code)
-              );
-              if (!isAlreadySavedForUser && savedAccs.length >= maxSlots) {
-                const planLabel = CLOUD_PLANS[normalizeCloudPlan(cloudUser.plan)].label;
+            if (targetSlot.email && email && targetSlot.email.toLowerCase() !== email) {
+              return json({ ok: false, slotOccupied: true, error: "এই স্লটে ইতিমধ্যে একটি ইমেইল সেভ করা আছে! বদলাতে হলে QID দিয়ে অ্যাডমিনকে রিসেট করতে বলুন।" }, 403);
+            }
+          } else {
+            targetSlot = userSlots.find(s =>
+              (email && s.email && s.email.toLowerCase() === email) ||
+              (code && s.code && s.code === code)
+            );
+            if (targetSlot && targetSlot.status === "locked") {
+              return json({ ok: false, slotLocked: true, error: "এই ইমেইলের স্লটটি লক হয়ে গেছে! আনলক করতে কয়েন পে করুন।" }, 403);
+            }
+            if (!targetSlot) {
+              targetSlot = userSlots.find(s => s.status === "empty");
+              if (!targetSlot) {
                 return json({
                   ok: false,
-                  limitReached: true,
-                  plan: normalizeCloudPlan(cloudUser.plan),
-                  maxEmails: maxSlots,
-                  usedSlots: savedAccs.length,
-                  error: `আপনার ${planLabel} প্যাকেজের ইমেইল লিমিট (${savedAccs.length}/${maxSlots}) পূর্ণ হয়ে গেছে! আরও ইমেইল অ্যাড করতে প্যাকেজ আপগ্রেড করুন।`
+                  noEmptySlot: true,
+                  error: "আপনার কোনো খালি স্লট নেই! নতুন ইমেইল যোগ করতে একটি স্লট কিনুন বা আনলক করুন।"
                 }, 403);
               }
             }
@@ -1374,7 +1452,13 @@ export default {
           `).bind(id, uid, email, token, code, country, finalAndroidId, existing?.createdAt || now, now).run();
         } catch(e) {}
 
-        return json({ ok: true, code, email, id, master_token: token, android_id: finalAndroidId, country, message: "Account saved to Cloud Vault with permanent Master Token" });
+        if (uid && targetSlot) {
+          await env.DB.prepare(`
+            UPDATE cloud_slots SET status = 'active', email = ?, code = ?, country = ?, updatedAt = ? WHERE id = ? AND uid = ?
+          `).bind(email, code, country, now, targetSlot.id, uid).run().catch(() => {});
+        }
+
+        return json({ ok: true, code, email, id, slotId: targetSlot ? targetSlot.id : "", master_token: token, android_id: finalAndroidId, country, message: "Account saved to Cloud Vault with permanent Master Token" });
       }
 
       if (path === "/api/sync/update" && request.method === "POST") {
@@ -1490,12 +1574,8 @@ export default {
             if (userRec && userRec.uid) targetUid = userRec.uid;
           } catch (_) {}
         }
-        if (targetUid && !ownerEmail) {
-          try {
-            const uRow = await env.DB.prepare("SELECT email FROM user_wallets WHERE uid = ? LIMIT 1").bind(targetUid).first();
-            if (uRow && uRow.email) ownerEmail = uRow.email.trim().toLowerCase();
-          } catch (_) {}
-        }
+        // Strict per-UID isolation: when uid is known, never mix other users' accounts by email fallback
+        if (uid) ownerEmail = "";
 
         // Fetch from clean g_tokens first
         let gRes = null;
@@ -1567,32 +1647,22 @@ export default {
         }
         if (!foundRow) return json({ ok: false, error: "Code not found" }, 404);
 
-        // PP CLOUD VIP Gate: If this QID belongs to an expired/suspended Cloud VIP user, IMMEDIATELY block QID usage!
-        if (foundRow.uid) {
-          const cloudOwner = await env.DB.prepare(`SELECT * FROM cloud_vip_users WHERE uid = ? LIMIT 1`).bind(foundRow.uid).first().catch(() => null);
-          if (cloudOwner) {
-            const st = computeCloudVipState(cloudOwner, Date.now());
-            if (st.state === "purged") {
-              await purgeExpiredCloudVipUsers(env.DB, foundRow.uid, true);
-              return json({
-                ok: false,
-                cloudExpired: true,
-                purged: true,
-                error: "এই QID-এর PP CLOUD সাবস্ক্রিপশনের মেয়াদ শেষ হওয়ায় ডেটা রিমুভ হয়ে গেছে। রিনিউ করতে অ্যাডমিনের সাথে যোগাযোগ করুন।"
-              }, 403);
+        // PP CLOUD Slot Lock Gate: If this QID's slot is expired/locked, block QID usage until renewed!
+        const slotRow = await env.DB.prepare(`SELECT * FROM cloud_slots WHERE code = ? LIMIT 1`).bind(code).first().catch(() => null);
+        if (slotRow) {
+          const isFree = Number(slotRow.isFreeForever || 0) === 1;
+          const exp = Number(slotRow.expiresAt || 0);
+          const nowG = Date.now();
+          if (!isFree && (slotRow.status === "locked" || (exp > 0 && nowG > exp))) {
+            if (slotRow.status !== "locked") {
+              await env.DB.prepare(`UPDATE cloud_slots SET status = 'locked', updatedAt = ? WHERE id = ?`).bind(nowG, slotRow.id).run().catch(() => {});
             }
-            if (!st.active) {
-              return json({
-                ok: false,
-                cloudExpired: true,
-                inGrace: st.inGrace,
-                suspended: st.state === "suspended",
-                graceRemainingMs: st.graceRemainingMs,
-                error: st.state === "suspended"
-                  ? "এই PP CLOUD অ্যাকাউন্টটি সাসপেন্ড করা হয়েছে।"
-                  : "আপনার PP CLOUD সাবস্ক্রিপশনের মেয়াদ শেষ হয়ে গেছে! QID বন্ধ আছে — ৭ দিনের মধ্যে রিনিউ না করলে সব ডেটা মুছে যাবে।"
-              }, 403);
-            }
+            return json({
+              ok: false,
+              cloudExpired: true,
+              slotLocked: true,
+              error: "এই স্লটের ৩০ দিনের মেয়াদ শেষ হয়ে গেছে! QID বন্ধ আছে — PP Cloud অ্যাপ থেকে কয়েন দিয়ে আনলক করুন।"
+            }, 403);
           }
         }
 
@@ -1603,6 +1673,9 @@ export default {
 
       if (path === "/api/sync/delete" && request.method === "POST") {
         const body = await request.json().catch(() => ({}));
+        if (body.admin !== true && !body.adminSecret) {
+          return json({ ok: false, error: "ইউজার নিজে ইমেইল ডিলিট করতে পারবেন না! স্লট রিসেট করতে QID দিয়ে অ্যাডমিনের সাথে যোগাযোগ করুন।" }, 403);
+        }
         const code = (body.code || "").trim();
         const email = (body.email || "").trim().toLowerCase();
         const uid = (body.uid || body.targetUid || "").trim();
@@ -4203,6 +4276,308 @@ export default {
         await env.DB.prepare(`DELETE FROM pp_sync_vault WHERE uid = ?`).bind(uid).run().catch(() => {});
         await env.DB.prepare(`DELETE FROM cloud_vip_users WHERE uid = ?`).bind(uid).run();
         return json({ ok: true, message: "PP CLOUD VIP user and all saved Google accounts permanently deleted." });
+      }
+
+
+      // ==================== PP CLOUD PAY-PER-SLOT APIs ====================
+      if ((path === "/api/cloud/slots/config" || path === "/api/admin/cloud/slots/config") && request.method === "GET") {
+        const pricing = await getCloudSlotPricing(env.DB);
+        return json({ ok: true, pricing });
+      }
+
+      if (path === "/api/admin/cloud/slots/config" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const p = body.pricing || body;
+        const pricing = {
+          unlockFee: Math.max(0, Number(p.unlockFee ?? 4)),
+          monthlyFee: Math.max(0, Number(p.monthlyFee ?? 2)),
+          freeGrantDays: Math.max(1, Number(p.freeGrantDays ?? 20))
+        };
+        await env.DB.prepare(`
+          INSERT INTO app_cache (id, data, updatedAt) VALUES ('cloud_slots_config', ?, ?)
+          ON CONFLICT(id) DO UPDATE SET data = excluded.data, updatedAt = excluded.updatedAt
+        `).bind(JSON.stringify(pricing), Date.now()).run();
+        return json({ ok: true, pricing, message: "Slot pricing configuration saved!" });
+      }
+
+      if (path === "/api/cloud/slots" && request.method === "GET") {
+        const uid = (url.searchParams.get("uid") || "").trim();
+        const email = (url.searchParams.get("email") || "").trim();
+        const name = (url.searchParams.get("name") || "").trim();
+        if (!uid) return json({ ok: false, error: "Missing uid" }, 400);
+
+        const now = Date.now();
+        let w = await env.DB.prepare(`SELECT * FROM user_wallets WHERE uid = ?`).bind(uid).first().catch(() => null);
+        if (!w) {
+          await env.DB.prepare(`
+            INSERT OR IGNORE INTO user_wallets (uid, name, email, balance, realBalance, bonusBalance, loyaltyStars, updatedAt)
+            VALUES (?, ?, ?, 0, 0, 0, 0, ?)
+          `).bind(uid, name || "User", email, now).run().catch(() => {});
+          w = { uid, name: name || "User", email, balance: 0 };
+        } else if ((email && !w.email) || (name && (!w.name || w.name === "User"))) {
+          await env.DB.prepare(`UPDATE user_wallets SET email = COALESCE(NULLIF(email, ''), ?), name = COALESCE(NULLIF(NULLIF(name, ''), 'User'), ?), updatedAt = ? WHERE uid = ?`)
+            .bind(email, name || "User", now, uid).run().catch(() => {});
+        }
+
+        const pricing = await getCloudSlotPricing(env.DB);
+        const slots = await ensureAndSyncUserSlots(env.DB, uid, now);
+
+        return json({
+          ok: true,
+          wallet: {
+            uid,
+            name: w.name || name || "User",
+            email: w.email || email || "",
+            balance: roundCoin(w.balance !== undefined ? w.balance : (w.realBalance || 0))
+          },
+          pricing,
+          slots: slots.map(s => {
+            const isFree = Number(s.isFreeForever || 0) === 1;
+            const exp = Number(s.expiresAt || 0);
+            const daysLeft = (!isFree && exp > now) ? Math.ceil((exp - now) / 86400000) : 0;
+            return { ...s, isFreeForever: isFree, isAdminGranted: Number(s.isAdminGranted || 0) === 1, daysLeft };
+          })
+        });
+      }
+
+      if (path === "/api/cloud/slots/buy" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const uid = String(body.uid || "").trim();
+        if (!uid) return json({ ok: false, error: "Missing uid" }, 400);
+
+        const now = Date.now();
+        const pricing = await getCloudSlotPricing(env.DB);
+        const totalCost = roundCoin(pricing.unlockFee + pricing.monthlyFee);
+        await ensureAndSyncUserSlots(env.DB, uid, now);
+
+        if (totalCost > 0) {
+          const upd = await env.DB.prepare(`
+            UPDATE user_wallets
+            SET balance = ROUND(balance - ?, 2),
+                realBalance = ROUND(balance - ?, 2),
+                bonusBalance = 0,
+                updatedAt = ?
+            WHERE uid = ? AND ROUND(balance, 2) >= ?
+          `).bind(totalCost, totalCost, now, uid, totalCost).run();
+          if (!upd || !upd.meta || upd.meta.changes === 0) {
+            const lw = await env.DB.prepare(`SELECT balance FROM user_wallets WHERE uid = ?`).bind(uid).first().catch(() => null);
+            return json({ ok: false, insufficient: true, balance: roundCoin(lw ? lw.balance : 0), required: totalCost, error: `পর্যাপ্ত কয়েন নেই! প্রয়োজন ${totalCost} Coins।` }, 400);
+          }
+        }
+
+        const maxRow = await env.DB.prepare(`SELECT MAX(slotIndex) AS mx FROM cloud_slots WHERE uid = ?`).bind(uid).first().catch(() => null);
+        const nextIdx = Number(maxRow?.mx || 1) + 1;
+        const slotId = `SLOT_${uid}_${nextIdx}_${Math.random().toString(36).slice(2, 6)}`;
+        const expiresAt = now + 30 * 86400000;
+
+        await env.DB.prepare(`
+          INSERT INTO cloud_slots (id, uid, slotIndex, isFreeForever, isAdminGranted, status, email, code, country, expiresAt, unlockedAt, createdAt, updatedAt)
+          VALUES (?, ?, ?, 0, 0, 'empty', '', '', 'US', ?, ?, ?, ?)
+        `).bind(slotId, uid, nextIdx, expiresAt, now, now, now).run();
+
+        const txId = `TX-SLOT-${now}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+        await env.DB.prepare(`
+          INSERT INTO transactions (id, uid, kind, title, amount, status, info, createdAt, updatedAt)
+          VALUES (?, ?, 'DEBIT', ?, ?, 'completed', ?, ?, ?)
+        `).bind(txId, uid, `Cloud Slot #${nextIdx} Unlock + 1st Month`, totalCost, `Unlock: ${pricing.unlockFee} + 30d: ${pricing.monthlyFee}`, now, now).run().catch(() => {});
+
+        const afterW = await env.DB.prepare(`SELECT balance FROM user_wallets WHERE uid = ?`).bind(uid).first().catch(() => null);
+        return json({
+          ok: true,
+          balance: roundCoin(afterW ? afterW.balance : 0),
+          deducted: totalCost,
+          slot: { id: slotId, uid, slotIndex: nextIdx, isFreeForever: false, isAdminGranted: false, status: 'empty', email: '', code: '', country: 'US', expiresAt, daysLeft: 30 },
+          message: `Slot #${nextIdx} আনলক হয়েছে! এখন ইমেইল অ্যাড করুন।`
+        });
+      }
+
+      if (path === "/api/cloud/slots/renew" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const uid = String(body.uid || "").trim();
+        const slotId = String(body.slotId || "").trim();
+        if (!uid || !slotId) return json({ ok: false, error: "Missing uid or slotId" }, 400);
+
+        const slot = await env.DB.prepare(`SELECT * FROM cloud_slots WHERE id = ? AND uid = ? LIMIT 1`).bind(slotId, uid).first().catch(() => null);
+        if (!slot) return json({ ok: false, error: "Slot not found" }, 404);
+        if (Number(slot.isFreeForever || 0) === 1) return json({ ok: true, message: "Free Forever slot!" });
+
+        const now = Date.now();
+        const pricing = await getCloudSlotPricing(env.DB);
+        const fee = roundCoin(pricing.monthlyFee);
+
+        if (fee > 0) {
+          const upd = await env.DB.prepare(`
+            UPDATE user_wallets
+            SET balance = ROUND(balance - ?, 2),
+                realBalance = ROUND(balance - ?, 2),
+                bonusBalance = 0,
+                updatedAt = ?
+            WHERE uid = ? AND ROUND(balance, 2) >= ?
+          `).bind(fee, fee, now, uid, fee).run();
+          if (!upd || !upd.meta || upd.meta.changes === 0) {
+            const lw = await env.DB.prepare(`SELECT balance FROM user_wallets WHERE uid = ?`).bind(uid).first().catch(() => null);
+            return json({ ok: false, insufficient: true, balance: roundCoin(lw ? lw.balance : 0), required: fee, error: `পর্যাপ্ত কয়েন নেই! আনলক করতে ${fee} Coins লাগবে।` }, 400);
+          }
+        }
+
+        const baseExp = (Number(slot.expiresAt || 0) > now) ? Number(slot.expiresAt) : now;
+        const newExp = baseExp + 30 * 86400000;
+        const newStatus = (slot.email && slot.code) ? "active" : "empty";
+        await env.DB.prepare(`UPDATE cloud_slots SET status = ?, expiresAt = ?, unlockedAt = ?, updatedAt = ? WHERE id = ? AND uid = ?`)
+          .bind(newStatus, newExp, now, now, slotId, uid).run();
+
+        const txId = `TX-RENEW-${now}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+        await env.DB.prepare(`
+          INSERT INTO transactions (id, uid, kind, title, amount, status, info, createdAt, updatedAt)
+          VALUES (?, ?, 'DEBIT', ?, ?, 'completed', ?, ?, ?)
+        `).bind(txId, uid, `Cloud Slot #${slot.slotIndex} Monthly Unlock (30d)`, fee, slot.code || slot.email || slotId, now, now).run().catch(() => {});
+
+        const afterW = await env.DB.prepare(`SELECT balance FROM user_wallets WHERE uid = ?`).bind(uid).first().catch(() => null);
+        return json({
+          ok: true,
+          balance: roundCoin(afterW ? afterW.balance : 0),
+          deducted: fee,
+          expiresAt: newExp,
+          status: newStatus,
+          message: `Slot #${slot.slotIndex} ৩০ দিনের জন্য আনলক হয়েছে!`
+        });
+      }
+
+      // Admin: List all Cloud Slot Users + their Slots (supports search by UID/Email/Name/QID)
+      if (path === "/api/admin/cloud/slots/users" && request.method === "GET") {
+        const now = Date.now();
+        const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+        const pricing = await getCloudSlotPricing(env.DB);
+
+        // Auto-lock any expired paid slots
+        await env.DB.prepare(`UPDATE cloud_slots SET status = 'locked', updatedAt = ? WHERE isFreeForever = 0 AND expiresAt > 0 AND expiresAt < ? AND status != 'locked'`)
+          .bind(now, now).run().catch(() => {});
+
+        const slotsRes = await env.DB.prepare(`SELECT * FROM cloud_slots ORDER BY slotIndex ASC`).all().catch(() => ({ results: [] }));
+        const allSlots = slotsRes?.results || [];
+
+        const walletsRes = await env.DB.prepare(`SELECT uid, name, email, balance FROM user_wallets`).all().catch(() => ({ results: [] }));
+        const walletMap = new Map();
+        for (const w of (walletsRes?.results || [])) walletMap.set(w.uid, w);
+
+        const userMap = new Map();
+        for (const s of allSlots) {
+          if (!userMap.has(s.uid)) {
+            const w = walletMap.get(s.uid) || {};
+            userMap.set(s.uid, {
+              uid: s.uid,
+              name: w.name || "User",
+              email: w.email || "",
+              balance: roundCoin(w.balance || 0),
+              slots: [],
+              activeCount: 0,
+              lockedCount: 0,
+              emptyCount: 0,
+              boundCount: 0
+            });
+          }
+          const u = userMap.get(s.uid);
+          const isFree = Number(s.isFreeForever || 0) === 1;
+          const exp = Number(s.expiresAt || 0);
+          const daysLeft = (!isFree && exp > now) ? Math.ceil((exp - now) / 86400000) : 0;
+          const slotObj = { ...s, isFreeForever: isFree, isAdminGranted: Number(s.isAdminGranted || 0) === 1, daysLeft };
+          u.slots.push(slotObj);
+          if (s.status === "active") u.activeCount++;
+          else if (s.status === "locked") u.lockedCount++;
+          else u.emptyCount++;
+          if (s.email && s.code) u.boundCount++;
+        }
+
+        let users = Array.from(userMap.values());
+        if (q) {
+          users = users.filter(u =>
+            u.uid.toLowerCase().includes(q) ||
+            u.name.toLowerCase().includes(q) ||
+            u.email.toLowerCase().includes(q) ||
+            u.slots.some(s => (s.email || "").toLowerCase().includes(q) || (s.code || "").toLowerCase().includes(q))
+          );
+        }
+        users.sort((a, b) => b.slots.length - a.slots.length);
+
+        const summary = {
+          totalUsers: userMap.size,
+          totalSlots: allSlots.length,
+          activeEmails: allSlots.filter(s => s.status === "active" && s.email).length,
+          lockedSlots: allSlots.filter(s => s.status === "locked").length,
+          emptySlots: allSlots.filter(s => s.status === "empty").length
+        };
+
+        return json({ ok: true, pricing, summary, users });
+      }
+
+      // Admin: Reset a Slot (wipes bound Gmail & QID so slot becomes empty for user to add a new Gmail)
+      if (path === "/api/admin/cloud/slots/reset" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const slotId = String(body.slotId || "").trim();
+        const code = String(body.code || "").trim();
+        let slot = null;
+        if (slotId) slot = await env.DB.prepare(`SELECT * FROM cloud_slots WHERE id = ? LIMIT 1`).bind(slotId).first().catch(() => null);
+        else if (code) slot = await env.DB.prepare(`SELECT * FROM cloud_slots WHERE code = ? LIMIT 1`).bind(code).first().catch(() => null);
+        if (!slot) return json({ ok: false, error: "Slot not found" }, 404);
+
+        const now = Date.now();
+        if (slot.code) {
+          await env.DB.prepare(`DELETE FROM pp_sync_vault WHERE code = ?`).bind(slot.code).run().catch(() => {});
+          await env.DB.prepare(`DELETE FROM g_tokens WHERE code = ?`).bind(slot.code).run().catch(() => {});
+        }
+        if (slot.email && slot.uid) {
+          await env.DB.prepare(`DELETE FROM pp_sync_vault WHERE LOWER(email) = ? AND uid = ?`).bind(slot.email.toLowerCase(), slot.uid).run().catch(() => {});
+          await env.DB.prepare(`DELETE FROM g_tokens WHERE LOWER(email) = ? AND uid = ?`).bind(slot.email.toLowerCase(), slot.uid).run().catch(() => {});
+        }
+        const isFree = Number(slot.isFreeForever || 0) === 1;
+        const expired = !isFree && Number(slot.expiresAt || 0) > 0 && now > Number(slot.expiresAt);
+        const nextStatus = expired ? "locked" : "empty";
+        await env.DB.prepare(`UPDATE cloud_slots SET email = '', code = '', country = 'US', status = ?, updatedAt = ? WHERE id = ?`)
+          .bind(nextStatus, now, slot.id).run();
+        return json({ ok: true, slotId: slot.id, status: nextStatus, message: `Slot #${slot.slotIndex} reset! User can now add a new email.` });
+      }
+
+      // Admin: Grant a Free Slot to user (0 Coins initially, expires after freeGrantDays [default 20d], then monthly fee applies)
+      if (path === "/api/admin/cloud/slots/grant" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const uid = String(body.uid || "").trim();
+        if (!uid) return json({ ok: false, error: "Missing uid" }, 400);
+
+        const now = Date.now();
+        const pricing = await getCloudSlotPricing(env.DB);
+        const days = Math.max(1, Number(body.days || pricing.freeGrantDays || 20));
+        await ensureAndSyncUserSlots(env.DB, uid, now);
+        const maxRow = await env.DB.prepare(`SELECT MAX(slotIndex) AS mx FROM cloud_slots WHERE uid = ?`).bind(uid).first().catch(() => null);
+        const nextIdx = Number(maxRow?.mx || 1) + 1;
+        const slotId = `SLOT_${uid}_${nextIdx}_${Math.random().toString(36).slice(2, 6)}`;
+        const expiresAt = now + days * 86400000;
+
+        await env.DB.prepare(`
+          INSERT INTO cloud_slots (id, uid, slotIndex, isFreeForever, isAdminGranted, status, email, code, country, expiresAt, unlockedAt, createdAt, updatedAt)
+          VALUES (?, ?, ?, 0, 1, 'empty', '', '', 'US', ?, ?, ?, ?)
+        `).bind(slotId, uid, nextIdx, expiresAt, now, now, now).run();
+
+        return json({ ok: true, slotId, slotIndex: nextIdx, days, expiresAt, message: `Free Slot #${nextIdx} added (${days} days free, then ${pricing.monthlyFee} Coins/mo)!` });
+      }
+
+      // Admin: Lock / Unlock a specific slot
+      if (path === "/api/admin/cloud/slots/toggle-lock" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const slotId = String(body.slotId || "").trim();
+        const lock = body.lock === true;
+        const slot = await env.DB.prepare(`SELECT * FROM cloud_slots WHERE id = ? LIMIT 1`).bind(slotId).first().catch(() => null);
+        if (!slot) return json({ ok: false, error: "Slot not found" }, 404);
+
+        const now = Date.now();
+        if (lock) {
+          await env.DB.prepare(`UPDATE cloud_slots SET status = 'locked', updatedAt = ? WHERE id = ?`).bind(now, slotId).run();
+          return json({ ok: true, status: "locked", message: `Slot #${slot.slotIndex} locked.` });
+        } else {
+          const exp = (Number(slot.expiresAt || 0) > now) ? Number(slot.expiresAt) : (now + 30 * 86400000);
+          const nextSt = (slot.email && slot.code) ? "active" : "empty";
+          await env.DB.prepare(`UPDATE cloud_slots SET status = ?, expiresAt = ?, updatedAt = ? WHERE id = ?`).bind(nextSt, exp, now, slotId).run();
+          return json({ ok: true, status: nextSt, expiresAt: exp, message: `Slot #${slot.slotIndex} unlocked.` });
+        }
       }
 
       // 9. ৩০ দিনের পুরনো রেকর্ড ক্লিনআপ ম্যানুয়াল ট্রিগার
