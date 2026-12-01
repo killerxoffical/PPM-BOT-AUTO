@@ -4302,30 +4302,39 @@ export default {
 
       if (path === "/api/cloud/slots" && request.method === "GET") {
         const uid = (url.searchParams.get("uid") || "").trim();
-        const email = (url.searchParams.get("email") || "").trim();
+        const email = (url.searchParams.get("email") || "").trim().toLowerCase();
         const name = (url.searchParams.get("name") || "").trim();
-        if (!uid) return json({ ok: false, error: "Missing uid" }, 400);
+        const requireExisting = url.searchParams.get("requireExisting") === "1";
+        if (!uid && !email) return json({ ok: false, error: "Missing uid" }, 400);
 
         const now = Date.now();
-        let w = await env.DB.prepare(`SELECT * FROM user_wallets WHERE uid = ?`).bind(uid).first().catch(() => null);
+        let w = uid ? await env.DB.prepare(`SELECT * FROM user_wallets WHERE uid = ? LIMIT 1`).bind(uid).first().catch(() => null) : null;
+        if (!w && email) {
+          w = await env.DB.prepare(`SELECT * FROM user_wallets WHERE LOWER(email) = ? LIMIT 1`).bind(email).first().catch(() => null);
+        }
         if (!w) {
+          if (requireExisting) {
+            return json({
+              ok: false,
+              noPpQuestAccount: true,
+              error: "এই ইমেইল দিয়ে কোনো PP Quest অ্যাকাউন্ট পাওয়া যায়নি! আগে PP Quest অ্যাপে অ্যাকাউন্ট তৈরি করুন।"
+            }, 404);
+          }
           await env.DB.prepare(`
             INSERT OR IGNORE INTO user_wallets (uid, name, email, balance, realBalance, bonusBalance, loyaltyStars, updatedAt)
             VALUES (?, ?, ?, 0, 0, 0, 0, ?)
           `).bind(uid, name || "User", email, now).run().catch(() => {});
           w = { uid, name: name || "User", email, balance: 0 };
-        } else if ((email && !w.email) || (name && (!w.name || w.name === "User"))) {
-          await env.DB.prepare(`UPDATE user_wallets SET email = COALESCE(NULLIF(email, ''), ?), name = COALESCE(NULLIF(NULLIF(name, ''), 'User'), ?), updatedAt = ? WHERE uid = ?`)
-            .bind(email, name || "User", now, uid).run().catch(() => {});
         }
+        const canonicalUid = w.uid || uid;
 
         const pricing = await getCloudSlotPricing(env.DB);
-        const slots = await ensureAndSyncUserSlots(env.DB, uid, now);
+        const slots = await ensureAndSyncUserSlots(env.DB, canonicalUid, now);
 
         return json({
           ok: true,
           wallet: {
-            uid,
+            uid: canonicalUid,
             name: w.name || name || "User",
             email: w.email || email || "",
             balance: roundCoin(w.balance !== undefined ? w.balance : (w.realBalance || 0))
