@@ -6676,7 +6676,8 @@
             cards.forEach(card => {
                 const nameEl = card.querySelector('.g-name');
                 const name = nameEl ? nameEl.textContent.toLowerCase() : card.textContent.toLowerCase();
-                if (!q || name.includes(q)) {
+                const fullName = (card.dataset && card.dataset.fullname ? card.dataset.fullname : '').toLowerCase();
+                if (!q || name.includes(q) || fullName.includes(q)) {
                     card.style.display = '';
                     visibleCount++;
                 } else {
@@ -11420,6 +11421,28 @@
             }
         };
 
+        function shortGameName(name) {
+            let s = (name || '').toString().trim();
+            if (!s) return 'Game';
+            const low = s.toLowerCase();
+            if (low.includes('mobile legends') && low.includes('.us')) return 'Mobile Legends US';
+            if (low.includes('mobile legends')) return 'Mobile Legends';
+            if (low.includes('animals & coins')) return 'Animals & Coins';
+            if (low.includes('ea sports fc')) return 'EA SPORTS FC';
+            if (low.includes('marvel contest')) return 'Marvel Contest';
+            if (low.includes('candy crush soda')) return 'Candy Crush Soda';
+            if (low.includes('solitaire grand')) return 'Solitaire Grand';
+            if (low.includes('blue archive')) return 'Blue Archive';
+            if (low.includes('klondike adventures')) return 'Klondike';
+            if (low.includes('deep rock galactic')) return 'Deep Rock';
+            if (low.includes('pokemon masters') || low.includes('pokémon masters')) return 'Pokémon Masters';
+            if (low.includes('pokemon tcg') || low.includes('pokémon tcg')) return 'Pokémon TCG';
+            if (low.includes('matchington mansion')) return 'Matchington';
+            s = s.split(/\s*[:：]\s*|\s+-\s+|\s*-\s*free\b/i)[0].trim();
+            return s || name;
+        }
+        window.shortGameName = shortGameName;
+
         function renderOffers(list) {
             window._currentRenderedOffers = list;
             const grid = document.getElementById('gameGrid');
@@ -11437,6 +11460,7 @@
             window._lastOffersRenderSig = renderSig;
             grid.innerHTML = validList.map((o, i) => {
                 const nm = (o.name || 'Game').toString();
+                const dispNm = shortGameName(nm);
                 const pts = (o.points !== undefined && o.points !== null && o.points !== '') ? o.points : 50;
                 const tag = nm + ' (' + pts + ')';
                 const isNoData = !!o.no_data;
@@ -11454,12 +11478,12 @@
                     ? '<span class="inline-flex items-center gap-0.5 text-[9px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300 px-1 py-0.5 rounded ml-1.5">🔒 No Data</span>'
                     : '';
 
-                return '<button onclick="' + clickAction + '" class="' + cardClasses + '">'
+                return '<button data-fullname="' + escH(nm) + '" onclick="' + clickAction + '" class="' + cardClasses + '">'
                     + '<div class="h-full w-[52px] flex-shrink-0 overflow-hidden border-r border-slate-300 relative bg-slate-50 flex items-center justify-center">'
                     + lg
                     + '</div>'
                     + '<div class="min-w-0 flex-1 px-2.5 py-1 flex flex-col justify-center">'
-                    + '<span class="g-name text-xs font-black text-slate-900 truncate leading-snug group-hover:text-emerald-700 transition-colors">' + escH(nm) + '</span>'
+                    + '<span class="g-name text-xs font-black text-slate-900 truncate leading-snug group-hover:text-emerald-700 transition-colors">' + escH(dispNm) + '</span>'
                     + '<div class="mt-0.5 flex items-center">'
                     + '<span class="inline-flex items-center gap-1 text-[10px] font-extrabold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded"><img src="' + PP_LOGO + '" class="w-3.5 h-3.5">' + escH(pts) + '</span>'
                     + noDataBadge
@@ -11487,7 +11511,7 @@
                 const im = o.logo ? '<img src="' + o.logo + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '<span class="g-letter">' + escH(nm.charAt(0).toUpperCase()) + '</span>';
                 const clickSlide = isNoData ? 'handleNoDataGameClick(\'' + escQ(nm) + '\');' : 'sliderPick(' + i + ')';
                 const slideStyle = isNoData ? 'style="opacity:0.55; filter:grayscale(40%);"' : '';
-                return '<button onclick="' + clickSlide + '" ' + slideStyle + ' class="oslide">' + im + '<span>' + escH(nm) + '</span></button>';
+                return '<button onclick="' + clickSlide + '" ' + slideStyle + ' class="oslide">' + im + '<span>' + escH(shortGameName(nm)) + '</span></button>';
             }).join('');
         }
 
