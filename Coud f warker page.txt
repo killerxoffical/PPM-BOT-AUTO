@@ -4706,7 +4706,7 @@ export default {
         const slotsRes = await env.DB.prepare(`SELECT * FROM cloud_slots ORDER BY slotIndex ASC`).all().catch(() => ({ results: [] }));
         const allSlots = slotsRes?.results || [];
 
-        const walletsRes = await env.DB.prepare(`SELECT uid, name, email, balance, photo, avatar FROM user_wallets`).all().catch(() => ({ results: [] }));
+        const walletsRes = await env.DB.prepare(`SELECT uid, name, email, balance, avatar FROM user_wallets`).all().catch(() => ({ results: [] }));
         const walletMap = new Map();
         for (const w of (walletsRes?.results || [])) walletMap.set(w.uid, w);
 
@@ -4718,7 +4718,7 @@ export default {
               uid: s.uid,
               name: w.name || "User",
               email: w.email || "",
-              photo: w.photo || w.avatar || "",
+              photo: w.avatar || "",
               balance: roundCoin(w.balance || 0),
               slots: [],
               activeCount: 0,
