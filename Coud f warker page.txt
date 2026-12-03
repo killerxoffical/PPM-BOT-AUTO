@@ -81,7 +81,7 @@ function json(data, status = 200) {
 
 function roundCoin(n) {
   const num = Number(n) || 0.0;
-  return Math.round((num + Number.EPSILON) * 10) / 10;
+  return Math.round((num + Number.EPSILON) * 100) / 100;
 }
 
 function getDhakaMonthKey() {
@@ -1263,6 +1263,12 @@ export default {
         row.realBalance = roundCoin(row.balance);
         row.bonusBalance = 0;
         row.tgRewardClaimed = Number(row.tgRewardClaimed || 0);
+        const curWMonth = getDhakaMonthKey();
+        row.currentMonthPoints = (row.monthlyPointsMonth === curWMonth)
+          ? (Math.round((Number(row.monthlyPoints || 0) + Number.EPSILON) * 10) / 10)
+          : 0;
+        row.monthlyPoints = row.currentMonthPoints;
+        row.monthlyPointsMonth = curWMonth;
         return json({ ok: true, wallet: row });
       }
 
@@ -1375,7 +1381,12 @@ export default {
         let newPendingPoints = pendingPoints !== undefined ? Number(pendingPoints) : Number(w.pendingPoints || 0);
 
         let curStars = Number(w.loyaltyStars || 0);
-        let newStars = body.loyaltyStars !== undefined ? Math.max(0, Math.min(10, Number(body.loyaltyStars))) : (body.resetLoyaltyStars ? 0 : (loyaltyStarsInc ? Math.max(0, Math.min(10, curStars + Number(loyaltyStarsInc))) : curStars));
+        const incStars = Number(loyaltyStarsInc) || 0;
+        let newStars = body.resetLoyaltyStars
+          ? 0
+          : (incStars > 0
+              ? ((curStars >= 9 || (curStars + incStars) >= 10) ? 0 : Math.max(0, curStars + incStars))
+              : (body.loyaltyStars !== undefined ? Math.max(0, Math.min(9, Number(body.loyaltyStars))) : curStars));
 
         if (isTgConnect) {
           await env.DB.prepare(`
@@ -1404,16 +1415,33 @@ export default {
           `).bind(addCoins, addCoins, newPlayPoints, newPendingPoints, newStars, now, uid).run();
         }
 
-        if (body.loyaltyStars !== undefined || body.resetLoyaltyStars || loyaltyStarsInc) {
+        if (body.loyaltyStars !== undefined || body.resetLoyaltyStars || incStars > 0) {
           _leaderboardCache = null;
           _leaderboardCacheAt = 0;
         }
 
-        const updatedW = await env.DB.prepare(`SELECT balance FROM user_wallets WHERE uid = ?`).bind(uid).first();
+        const updatedW = await env.DB.prepare(`SELECT balance, loyaltyStars FROM user_wallets WHERE uid = ?`).bind(uid).first();
         const newBal = roundCoin(updatedW ? updatedW.balance : Math.max(0, curBal + addCoins));
+        if (updatedW && updatedW.loyaltyStars !== undefined) {
+          newStars = Number(updatedW.loyaltyStars || 0);
+        }
 
-        // Audit Trail in transactions table
-        if (addCoins !== 0 && body.skipTxLog !== true) {
+        // Audit Trail in transactions table (plus idempotent STAR_<orderId> marker)
+        if (addCoins === 0 && reqTxId && reqTxId.startsWith("STAR_") && (incStars > 0 || body.resetLoyaltyStars || body.loyaltyStars !== undefined)) {
+          await env.DB.prepare(`
+            INSERT OR IGNORE INTO transactions (id, uid, kind, title, game, info, amount, status, previousBalance, balance_before, balance_after, createdAt)
+            VALUES (?, ?, 'QUEST_STAR', ?, 'LOYALTY', ?, 0, 'completed', ?, ?, ?, ?)
+          `).bind(
+            reqTxId,
+            uid,
+            body.title || "Quest Loyalty Star",
+            `Loyalty Stars: ${curStars} -> ${newStars}/10`,
+            curBal,
+            curBal,
+            newBal,
+            now
+          ).run().catch(() => { });
+        } else if (addCoins !== 0 && body.skipTxLog !== true) {
           const txId = reqTxId || `TX-${Date.now()}-${Math.random().toString(36).substr(2, 5).toUpperCase()}`;
           const isAdd = addCoins > 0;
           const adminTag = body.adminEmail ? ` by ${body.adminEmail}` : (body.byAdmin ? " by Admin" : "");

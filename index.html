@@ -9950,10 +9950,10 @@
                     }
                     try { if (typeof rebuildHist === 'function') rebuildHist(); } catch (rhErr) { console.warn('rebuildHist warn:', rhErr); }
 
-                    // ⭐ Loyalty Star +1 ও Leaderboard Monthly Point +1.0 বৃদ্ধি (নন-ব্লকিং যাতে সাকসেস সাথে সাথে দেখায়)
+                    // ⭐ Loyalty Star +1 ও Leaderboard Monthly Point +1.0 বৃদ্ধি (সার্ভার-অটোমিক এবং অর্ডার প্রতি ১ বারই)
                     try {
-                        if (!isAlreadyCompletedResp && typeof window.addLoyaltyStarAndRecord === 'function') {
-                            Promise.resolve(window.addLoyaltyStarAndRecord(srv.title || curGame, isFreeTaskUsed ? 0 : taskCost, isFreeTaskUsed)).catch(() => {});
+                        if (typeof window.addLoyaltyStarAndRecord === 'function') {
+                            Promise.resolve(window.addLoyaltyStarAndRecord(srv.title || curGame, isFreeTaskUsed ? 0 : taskCost, isFreeTaskUsed, orderId)).catch(() => {});
                         }
                     } catch (lsErr) { console.warn('loyaltyStar warn:', lsErr); }
 
@@ -10247,6 +10247,9 @@
 
                     if (data.order.status === 'completed' || data.order.status === 'refunded' || data.order.status === 'rejected') {
                         if (cfOrderPollTimer) { clearInterval(cfOrderPollTimer); cfOrderPollTimer = null; }
+                        if (data.order.status === 'completed' && typeof window.addLoyaltyStarAndRecord === 'function') {
+                            Promise.resolve(window.addLoyaltyStarAndRecord(data.order.game || 'Game Quest', Number(data.order.amount || 0), Boolean(data.order.isFreeTask), orderId)).catch(() => {});
+                        }
                     }
                 } catch (e) { }
             };
@@ -12796,7 +12799,10 @@
                     }).catch(() => { });
                 }
 
-                // ৪. অর্ডার মোডাল বন্ধ ও সাকসেস মোডাল ওপেন
+                // ৪. অর্ডার মোডাল বন্ধ ও সাকসেস মোডাল ওপেন + Loyalty Star ও +1.0 Pt যোগ
+                if (typeof window.addLoyaltyStarAndRecord === 'function') {
+                    Promise.resolve(window.addLoyaltyStarAndRecord(`Level Up Booster (${pkg.name})`, coinsCost, false, orderId)).catch(() => {});
+                }
                 closeLevelUpOrderModal();
 
                 const prevLvlEl = document.getElementById('lvlSuccessPrev');
@@ -12880,7 +12886,17 @@
                     const w = data.wallet;
                     const wBal = Math.round(((Number(w.balance || 0)) + (Number(w.bonusBalance || 0)) + Number.EPSILON) * 100) / 100;
                     setBalanceUI(wBal, 0, 0, wBal, 0);
-                    window.ppfb.loyaltyStars = Number(w.loyaltyStars || 0);
+                    if (!window._starSyncInFlight || (Date.now() - window._starSyncInFlight) > 6000) {
+                        window.ppfb.loyaltyStars = Number(w.loyaltyStars || 0);
+                    }
+                    if (w.currentMonthPoints !== undefined) {
+                        const d1Pts = Math.round((Number(w.currentMonthPoints || 0) + Number.EPSILON) * 10) / 10;
+                        window.ppfb.monthlyPoints = d1Pts;
+                        const uBadge = document.getElementById('earnUserMonthTasksBadge');
+                        if (uBadge) uBadge.textContent = `${d1Pts} Pts`;
+                        const topPts = document.getElementById('ldrTopUserPointsBadge');
+                        if (topPts) topPts.textContent = d1Pts;
+                    }
                     if (w.banned === 1 || w.banned === true) {
                         window.ppfb.banned = true;
                         setBannedUI(true, w.banReason);
@@ -12925,9 +12941,17 @@
                             toast(diff > 0 ? `💰 ওয়ালেটে +${diff} Coins যোগ হয়েছে! (মোট: ${newBal})` : `💰 ব্যালেন্স আপডেট হয়েছে: ${newBal} Coins`);
                         }
                     }
-                    if (newStars !== prevStars) {
+                    if ((!window._starSyncInFlight || (Date.now() - window._starSyncInFlight) > 6000) && newStars !== prevStars) {
                         window.ppfb.loyaltyStars = newStars;
                         if (window.renderLoyaltyStars) window.renderLoyaltyStars();
+                    }
+                    if (w.currentMonthPoints !== undefined) {
+                        const d1Pts = Math.round((Number(w.currentMonthPoints || 0) + Number.EPSILON) * 10) / 10;
+                        if (window.ppfb) window.ppfb.monthlyPoints = d1Pts;
+                        const uBadge = document.getElementById('earnUserMonthTasksBadge');
+                        if (uBadge) uBadge.textContent = `${d1Pts} Pts`;
+                        const topPts = document.getElementById('ldrTopUserPointsBadge');
+                        if (topPts) topPts.textContent = d1Pts;
                     }
                     if (w.banned === 1 || w.banned === true) {
                         window.ppfb.banned = true;
@@ -13086,66 +13110,98 @@
                 const d = await res.json().catch(() => null);
                 if (d && d.ok && d.monthlyPoints !== undefined) {
                     const tot = Math.round((Number(d.monthlyPoints) + Number.EPSILON) * 10) / 10;
+                    if (window.ppfb) window.ppfb.monthlyPoints = tot;
                     const uBadge = document.getElementById('earnUserMonthTasksBadge');
                     if (uBadge) uBadge.textContent = `${tot} Pts`;
+                    const topPts = document.getElementById('ldrTopUserPointsBadge');
+                    if (topPts) topPts.textContent = tot;
                     return tot;
                 }
             } catch (e) { }
             return null;
         };
 
-        window.addLoyaltyStarAndRecord = async function (taskTitle, feeCoins = 0, isFree = false) {
+        window.addLoyaltyStarAndRecord = async function (taskTitle, feeCoins = 0, isFree = false, orderId = '') {
             try {
-                const curUser = (window.FB && window.FB.auth && window.FB.auth.currentUser) || (window.ppfb && window.ppfb.user) || null;
+                const curUser = (window.getActiveAppUser ? window.getActiveAppUser() : null)
+                    || (window.FB && window.FB.auth && window.FB.auth.currentUser)
+                    || (window.ppfb && window.ppfb.user)
+                    || window.currentUser
+                    || null;
                 const uid = (curUser && curUser.uid) || localStorage.getItem('ppm_user_uid') || localStorage.getItem('pp_uid') || '';
                 if (!uid) return;
 
-                // 1. Calculate next loyalty star: 1 to 9, 10th task is free and resets to 0
+                const cleanOrderId = (orderId && orderId !== 'PORTAL-SYNC') ? String(orderId).trim() : '';
+                if (cleanOrderId) {
+                    if (!window._starAwardedOrders) window._starAwardedOrders = new Set();
+                    if (window._starAwardedOrders.has(cleanOrderId)) return;
+                    try {
+                        const prevDone = JSON.parse(sessionStorage.getItem('ppm_star_done_orders') || '[]');
+                        if (Array.isArray(prevDone) && prevDone.includes(cleanOrderId)) {
+                            window._starAwardedOrders.add(cleanOrderId);
+                            return;
+                        }
+                        prevDone.push(cleanOrderId);
+                        sessionStorage.setItem('ppm_star_done_orders', JSON.stringify(prevDone.slice(-60)));
+                    } catch (e) { }
+                    window._starAwardedOrders.add(cleanOrderId);
+                }
+
+                // 1. Optimistic Loyalty Star update (1..9, 10th FREE resets to 0), protected from poll revert
                 const curStars = Number(window.ppfb?.loyaltyStars || 0);
-                const nextStars = isFree ? 0 : ((curStars >= 9) ? 0 : (curStars + 1));
+                let nextStars = isFree ? 0 : ((curStars >= 9) ? 0 : (curStars + 1));
+                window._starSyncInFlight = Date.now();
                 if (window.ppfb) window.ppfb.loyaltyStars = nextStars;
                 if (typeof renderLoyaltyStars === 'function') renderLoyaltyStars();
 
-                // 2. Cloudflare D1 ওয়ালেটে loyaltyStars + Leaderboard +1.0 Pt পার্মানেন্টলি সেভ
+                // 2. Cloudflare D1 ওয়ালেটে Server-Atomic loyaltyStars + Leaderboard +1.0 Pt সেভ
+                let d1PtsTot = null;
+                let duplicateStar = false;
                 try {
                     const activeApi = (typeof CF_API !== 'undefined' ? CF_API : (window.CF_API || 'https://ppmod-api.tredarskvt.workers.dev'));
-                    await Promise.allSettled([
-                        fetch(`${activeApi}/api/wallet/credit`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                uid: uid,
-                                coins: 0,
-                                loyaltyStars: nextStars,
-                                skipTxLog: true
-                            })
-                        }),
-                        window.syncMonthlyPointsD1(uid, 1.0, 'quest_complete')
-                    ]);
+                    const creditRes = await fetch(`${activeApi}/api/wallet/credit`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            uid: uid,
+                            coins: 0,
+                            loyaltyStarsInc: isFree ? 0 : 1,
+                            resetLoyaltyStars: Boolean(isFree),
+                            txId: cleanOrderId ? ('STAR_' + cleanOrderId) : '',
+                            title: taskTitle || 'Quest Loyalty Star',
+                            skipTxLog: true
+                        })
+                    }).then(r => r.json()).catch(() => null);
+
+                    if (creditRes && creditRes.ok) {
+                        if (creditRes.duplicate || creditRes.alreadyProcessed) {
+                            duplicateStar = true;
+                        }
+                        if (creditRes.loyaltyStars !== undefined) {
+                            nextStars = Number(creditRes.loyaltyStars || 0);
+                            if (window.ppfb) window.ppfb.loyaltyStars = nextStars;
+                            if (typeof renderLoyaltyStars === 'function') renderLoyaltyStars();
+                        }
+                    }
+
+                    if (!duplicateStar && typeof window.syncMonthlyPointsD1 === 'function') {
+                        d1PtsTot = await window.syncMonthlyPointsD1(uid, 1.0, 'quest_complete');
+                    }
                 } catch (cfErr) {
                     console.warn('D1 loyaltyStars/points update warning:', cfErr);
+                } finally {
+                    window._starSyncInFlight = 0;
                 }
 
-                // 3. Save to Firestore user doc
-                if (window.FB && window.FB.db) {
+                // 3. Save to Firestore user doc (mirroring authoritative D1 total)
+                if (!duplicateStar && window.FB && window.FB.db) {
                     const curMonthKey = (new Date()).toISOString().slice(0, 7);
-                    let userPts = 1.0;
-                    try {
-                        const uSnap = await window.FB.getDoc(window.FB.doc(window.FB.db, 'users', uid));
-                        if (uSnap.exists()) {
-                            const ud = uSnap.data() || {};
-                            const mKey = ud.monthlyPointsMonth || ud.monthlyTasksMonth;
-                            const curPts = (mKey === curMonthKey) ? (Number(ud.monthlyPoints) || 0) : 0;
-                            userPts = Math.round((curPts + 1.0 + Number.EPSILON) * 10) / 10;
-                        }
-                    } catch (e) { }
-
+                    const userPts = d1PtsTot !== null ? d1PtsTot : ((Number(window.ppfb && window.ppfb.monthlyPoints) || 0) + 1.0);
                     await window.FB.setDoc(window.FB.doc(window.FB.db, 'users', uid), {
                         monthlyPoints: userPts,
                         monthlyPointsMonth: curMonthKey
                     }, { merge: true }).catch(() => { });
 
-                    // 3. Save detailed transaction history in Firestore
                     const costNum = Math.abs(Number(feeCoins) || 0);
                     await window.FB.addDoc(window.FB.collection(window.FB.db, 'transactions'), {
                         uid: uid,
@@ -13158,23 +13214,22 @@
                     }).catch(() => { });
                 }
             } catch (e) {
+                window._starSyncInFlight = 0;
                 console.warn('addLoyaltyStarAndRecord error:', e);
             }
         };
 
         function fmtCoins(v) {
             const raw = Number(v) || 0;
-            // Clean max 1 decimal place (no 0.66666667 or 5.69999997!)
-            const clean = Math.round((raw + Number.EPSILON) * 10) / 10;
+            // Clean up to 2 decimal places accurately (matches D1 ROUND(balance, 2))
+            const clean = Math.round((raw + Number.EPSILON) * 100) / 100;
             return clean.toString();
         }
         function setBalanceUI(v, pts, pend, realVal, bonusVal) {
             // Unify real balance and bonus balance into 1 total coin balance
             const rawVal = Number(v !== undefined ? v : realVal) || 0;
             const bVal = Number(bonusVal || 0);
-            const totalCoins = (realVal !== undefined && (Number(realVal) + bVal === rawVal))
-                ? rawVal
-                : (rawVal + bVal);
+            const totalCoins = Math.round((((realVal !== undefined && (Number(realVal) + bVal === rawVal)) ? rawVal : (rawVal + bVal)) + Number.EPSILON) * 100) / 100;
 
             window.ppfb.balance = totalCoins;
             window.ppfb.realBalance = totalCoins;
@@ -13196,8 +13251,14 @@
             const pEl = document.getElementById('profileBalance');
             if (pEl) pEl.innerHTML = '<span class="flex items-center gap-1.5"><img src="PPCOIN.png" class="w-4 h-4 object-contain flex-shrink-0"> ' + coins + ' Coins</span>';
 
+            const pbHdr = document.getElementById('profileHeaderBalance');
+            if (pbHdr) pbHdr.textContent = coins + ' Coins';
+
             const epTot = document.getElementById('editProfileTotalCoins');
             if (epTot) epTot.textContent = coins + ' Coins';
+
+            const earnBalEl = document.getElementById('earnBonusBalDisplay');
+            if (earnBalEl) earnBalEl.textContent = `${totalCoins.toFixed(2)} Coins`;
 
             const payEl = document.getElementById('payBalance');
             if (payEl) payEl.innerHTML = '<img src="PPCOIN.png" class="w-4 h-4 object-contain"> ' + coins + ' Coins';
@@ -15022,9 +15083,10 @@
                 const curMonthKey = (new Date()).toISOString().slice(0, 7);
                 const mKey = ud.monthlyPointsMonth || ud.monthlyTasksMonth;
                 const curPts = (mKey === curMonthKey) ? (Number(ud.monthlyPoints) || 0) : 0;
-                const newPts = Math.round((curPts + 0.5 + Number.EPSILON) * 10) / 10;
+                let newPts = Math.round((curPts + 0.5 + Number.EPSILON) * 10) / 10;
                 if (typeof window.syncMonthlyPointsD1 === 'function') {
-                    window.syncMonthlyPointsD1(u.uid, 0.5, 'daily_bonus');
+                    const d1DailyTot = await window.syncMonthlyPointsD1(u.uid, 0.5, 'daily_bonus');
+                    if (d1DailyTot !== null) newPts = d1DailyTot;
                 }
 
                 // ১. Cloudflare D1 ওয়ালেটে কয়েন ক্রেডিট (একমাত্র মাস্টার ব্যালেন্স সোর্স)
@@ -16185,11 +16247,25 @@
             if (!box) return;
 
             // Immediately load from synchronous localStorage so refresh never clears completed state
-            const u = auth?.currentUser;
+            const u = (window.getActiveAppUser ? window.getActiveAppUser() : null) || (auth && auth.currentUser) || (window.ppfb && window.ppfb.user) || window.currentUser;
             window._earnCompletedMap = Object.assign({}, window.getEarnCompletedStore(u?.uid));
 
-            // Fetch current user completed tasks map & monthly count from Firestore
-            if (u) {
+            // Fetch authoritative D1 points + completed tasks map
+            if (u && u.uid) {
+                const knownPts = (window.ppfb && window.ppfb.monthlyPoints !== undefined) ? Number(window.ppfb.monthlyPoints) : 0;
+                const uBadgePre = document.getElementById('earnUserMonthTasksBadge');
+                if (uBadgePre) uBadgePre.textContent = `${Math.round((knownPts + Number.EPSILON) * 10) / 10} Pts`;
+                try {
+                    const activeApi = (typeof CF_API !== 'undefined' ? CF_API : (window.CF_API || 'https://ppmod-api.tredarskvt.workers.dev'));
+                    const d1W = await fetch(`${activeApi}/api/wallet?uid=${encodeURIComponent(u.uid)}&_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
+                    if (d1W && d1W.ok && d1W.wallet && d1W.wallet.currentMonthPoints !== undefined) {
+                        const d1Pts = Math.round((Number(d1W.wallet.currentMonthPoints || 0) + Number.EPSILON) * 10) / 10;
+                        if (window.ppfb) window.ppfb.monthlyPoints = d1Pts;
+                        if (uBadgePre) uBadgePre.textContent = `${d1Pts} Pts`;
+                        const topPts = document.getElementById('ldrTopUserPointsBadge');
+                        if (topPts) topPts.textContent = d1Pts;
+                    }
+                } catch (d1PErr) { }
                 try {
                     const uSnap = await _getDoc(_doc(db, 'users', u.uid));
                     if (uSnap.exists()) {
@@ -16205,18 +16281,13 @@
                         Object.keys(window._earnCompletedMap).forEach(tid => {
                             window.saveEarnCompletedStore(tid, window._earnCompletedMap[tid], u.uid);
                         });
-
-                        const userMonth = ud.monthlyTasksMonth;
-                        const count = (userMonth === curMonthKey) ? (Number(ud.monthlyTasksCount) || 0) : 0;
-                        const uBadge = document.getElementById('earnUserMonthTasksBadge');
-                        if (uBadge) uBadge.textContent = `${count} Tasks`;
                     }
                 } catch (e) {
                     console.warn('Completed tasks fetch warn:', e);
                 }
             } else {
                 const uBadge = document.getElementById('earnUserMonthTasksBadge');
-                if (uBadge) uBadge.textContent = `0 Tasks`;
+                if (uBadge) uBadge.textContent = `0 Pts`;
             }
 
             // Fetch active earn tasks from Firestore
@@ -16565,7 +16636,7 @@
                 // লোকাল মেমোরি, ব্যালেন্স ও লিডারবোর্ড (+0.5 Pt) আপডেট
                 window.saveEarnCompletedStore('task_connect_telegram', now, u.uid);
                 if (typeof window.syncMonthlyPointsD1 === 'function') {
-                    window.syncMonthlyPointsD1(u.uid, 0.5, 'telegram_connect_task');
+                    await window.syncMonthlyPointsD1(u.uid, 0.5, 'telegram_connect_task');
                 }
                 if (window.ppfb) {
                     window.ppfb.tgChatId = rawChat;
@@ -16959,6 +17030,13 @@
                     const myStars = userIndex !== -1 ? (usersList[userIndex].stars || 0) : (externalMyRow.stars || 0);
                     if (topRankBadge) topRankBadge.textContent = `#${myRank}`;
                     if (topPointsBadge) topPointsBadge.textContent = myPoints;
+                    if (window.ppfb) {
+                        window.ppfb.monthlyPoints = myPoints;
+                        window.ppfb.loyaltyStars = myStars;
+                        if (window.renderLoyaltyStars) window.renderLoyaltyStars();
+                    }
+                    const uBadgeLdr = document.getElementById('earnUserMonthTasksBadge');
+                    if (uBadgeLdr) uBadgeLdr.textContent = `${myPoints} Pts`;
                     if (myRankPill) myRankPill.textContent = `#${myRank}`;
                     if (myStatsTxt) myStatsTxt.textContent = `${myPoints} Pts • ⭐ ${myStars} Stars (অবস্থান #${myRank})`;
                     if (myAdviseTxt) {
@@ -17226,14 +17304,18 @@
 
                 // Points calculation: আর্ন টাস্কে ০.৫ পয়েন্ট (0.5 Pts per task) — Authoritative D1
                 const earnedPts = 0.5;
+                let newTotalPoints = Math.round((Math.max(curPoints, Number(window.ppfb && window.ppfb.monthlyPoints) || 0) + earnedPts + Number.EPSILON) * 10) / 10;
                 if (typeof window.syncMonthlyPointsD1 === 'function') {
-                    window.syncMonthlyPointsD1(u.uid, earnedPts, 'earn_task');
+                    const d1EarnTot = await window.syncMonthlyPointsD1(u.uid, earnedPts, 'earn_task');
+                    if (d1EarnTot !== null) newTotalPoints = d1EarnTot;
                 }
-                const newTotalPoints = Math.round((curPoints + earnedPts + Number.EPSILON) * 10) / 10;
+                if (window.ppfb) window.ppfb.monthlyPoints = newTotalPoints;
 
                 // Update badge in header
                 const uBadge = document.getElementById('earnUserMonthTasksBadge');
                 if (uBadge) uBadge.textContent = `${newTotalPoints} Pts`;
+                const topPts = document.getElementById('ldrTopUserPointsBadge');
+                if (topPts) topPts.textContent = newTotalPoints;
 
                 // Background update in Firestore (NO balance fields — D1 is master)
                 _setDoc(uDocRef, {
