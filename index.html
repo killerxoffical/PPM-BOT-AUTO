@@ -2704,15 +2704,15 @@
                 <div
                     class="w-full max-w-sm sm:max-w-md mx-auto bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 text-center space-y-3 max-h-full overflow-y-auto">
                     <div
-                        class="mx-auto w-14 h-14 rounded-2xl flex items-center justify-center bg-gradient-to-br from-amber-100 to-orange-100 border border-amber-200 shadow-md overflow-hidden">
-                        <img src="https://pub-4c6b2dbf3a0c4862a8964b1546de6283.r2.dev/1791182445338_Google_Play_Points_Logo_2024_s2560__1_.png"
-                            class="w-8 h-8 object-contain" alt="PP MOD"
+                        class="mx-auto w-14 h-14 rounded-2xl flex items-center justify-center bg-gradient-to-br from-emerald-50 to-amber-50 border border-emerald-200 shadow-md overflow-hidden">
+                        <img src="pp_quest_logo.png"
+                            class="w-10 h-10 object-contain" alt="PP Quest"
                             onerror="this.onerror=null;this.src='PPCOIN.png'">
                     </div>
                     <div>
                         <h2 class="text-xl font-extrabold text-slate-900 tracking-tight"><span class="brand-text">PP
-                                MOD</span> <span class="ver-badge">v5 PRO</span></h2>
-                        <p class="text-[11px] font-semibold text-slate-400 mt-1">Play Points Task Automation</p>
+                                Quest</span> <span class="ver-badge">QUEST PRO</span></h2>
+                        <p class="text-[11px] font-semibold text-slate-400 mt-1">Play Points Quest Automation</p>
                     </div>
                     <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-100 border border-slate-200">
                         <button id="emTabLogin" onclick="emailTab('login')"
@@ -4186,6 +4186,9 @@
                 </div>
             </div>
 
+            <!-- Play Store Quest Box Auto-Claim Result Card -->
+            <div id="receiptQuestBoxCard" class="hidden rounded-2xl p-3.5 text-left border shadow-xs transition-all"></div>
+
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-left space-y-2.5 shadow-2xs">
                 <div class="flex justify-between items-center text-xs border-b border-dashed border-slate-200 pb-2">
                     <span id="receiptGameLabel" class="text-slate-400 font-medium">Selected Game:</span>
@@ -5384,7 +5387,7 @@
             <div id="earnHeroSlot" class="relative w-full">
                 <!-- Top Hero Banner Card 1: Task Hero Card -->
                 <div id="earnTasksHeroCard"
-                    class="relative overflow-hidden rounded-3xl p-4 sm:p-5 border border-amber-200/80 shadow-md bg-gradient-to-br from-amber-500 via-amber-600 to-emerald-600 text-white flex flex-col justify-between min-h-[142px] select-none hero-swap-fade">
+                    class="relative overflow-hidden rounded-none p-4 sm:p-5 border border-emerald-700/40 shadow-none bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 text-white flex flex-col justify-between min-h-[142px] select-none hero-swap-fade">
                     <div
                         class="absolute -right-8 -bottom-8 w-36 h-36 bg-white/10 rounded-full blur-xl pointer-events-none">
                     </div>
@@ -5432,7 +5435,7 @@
 
                 <!-- Top Hero Banner Card 2: Leaderboard Hero Card (Swapped when on Leaderboard tab) -->
                 <div id="earnLeaderboardHeroCard"
-                    class="hidden relative overflow-hidden rounded-3xl p-4 sm:p-5 border border-emerald-400/40 shadow-md bg-gradient-to-br from-emerald-600 via-emerald-700 to-teal-800 text-white flex flex-col justify-between min-h-[142px] select-none hero-swap-fade">
+                    class="hidden relative overflow-hidden rounded-none p-4 sm:p-5 border border-emerald-700/40 shadow-none bg-gradient-to-br from-slate-900 via-emerald-950 to-teal-950 text-white flex flex-col justify-between min-h-[142px] select-none hero-swap-fade">
                     <div
                         class="absolute -right-6 -top-6 w-32 h-32 bg-emerald-400/20 rounded-full blur-2xl pointer-events-none">
                     </div>
@@ -5452,15 +5455,11 @@
                                         id="ldrCurrentMonthBadge">চলতি মাস সিজন</span> • লাইভ পয়েন্ট</p>
                             </div>
                         </div>
-                        <!-- User's Standing Pill directly in Top Hero Box -->
+                        <!-- User's Points Pill directly in Top Hero Box -->
                         <div
-                            class="flex-shrink-0 px-3 py-1.5 rounded-2xl bg-black/25 backdrop-blur-md border border-white/20 text-right">
-                            <span
-                                class="text-[9px] uppercase font-bold text-emerald-200 block tracking-wider leading-none mb-0.5">আপনার
-                                অবস্থান</span>
+                            class="flex-shrink-0 px-3 py-1.5 rounded-none bg-black/25 backdrop-blur-md border border-white/20 text-right">
                             <span class="text-xs font-mono font-black text-amber-300 block leading-tight">
-                                <span id="ldrTopUserRankBadge">#--</span> • <span id="ldrTopUserPointsBadge">0</span>
-                                Pts
+                                <span id="ldrTopUserPointsBadge">0</span> Pts
                             </span>
                         </div>
                     </div>
@@ -5483,18 +5482,16 @@
                 </div>
             </div>
 
-            <!-- View Switcher Tabs: All Tasks vs Monthly Leaderboard -->
-            <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-200/80 rounded-2xl border border-slate-300/60"
+            <!-- View Switcher Tabs: All Tasks vs Leaderboard -->
+            <div class="grid grid-cols-2 gap-1 p-1 bg-slate-200/80 rounded-none border border-slate-300/60 shadow-none"
                 id="earnSectionTabs">
                 <button type="button" id="tabEarnTasksBtn" onclick="switchEarnSection('tasks')"
-                    class="py-2 text-xs font-black rounded-xl transition-all cursor-pointer text-center bg-white text-slate-900 shadow-sm flex items-center justify-center gap-1.5">
+                    class="py-2 text-xs font-black rounded-none transition-all cursor-pointer text-center bg-white text-slate-900 shadow-none flex items-center justify-center gap-1.5">
                     <span>⚡ All Tasks</span>
                 </button>
                 <button type="button" id="tabEarnLdrBtn" onclick="switchEarnSection('leaderboard')"
-                    class="py-2 text-xs font-black rounded-xl transition-all cursor-pointer text-center text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5">
-                    <span>🏆 Monthly Leaderboard</span>
-                    <span class="px-2 py-0.5 bg-amber-400 text-slate-900 text-[9px] font-black rounded-full">TOP
-                        1</span>
+                    class="py-2 text-xs font-black rounded-none transition-all cursor-pointer text-center text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5">
+                    <span>🏆 Leaderboard</span>
                 </button>
             </div>
 
@@ -5563,103 +5560,98 @@
                     </button>
                 </div>
 
-                <!-- Top 3 Podium Container (Clean, Elegant, Solid Proportions) -->
-                <div id="ldrPodiumBox" class="hidden grid grid-cols-3 gap-2 sm:gap-3 items-end pt-3 pb-1">
-                    <!-- 2nd Place (Silver) -->
-                    <div
-                        class="bg-gradient-to-b from-slate-50 via-white to-slate-100/80 p-2.5 sm:p-3 rounded-2xl border border-slate-200 shadow-sm text-center flex flex-col items-center justify-between min-h-[145px] relative">
-                        <div class="relative mt-2">
-                            <span
-                                class="text-lg absolute -top-3.5 left-1/2 -translate-x-1/2 filter drop-shadow">🥈</span>
-                            <div class="w-12 h-12 rounded-full border-2 border-slate-300 p-0.5 bg-slate-100 flex items-center justify-center font-black text-sm text-slate-700 shadow-sm overflow-hidden"
-                                id="ldrRank2Avatar">2</div>
-                        </div>
-                        <div class="w-full min-w-0 space-y-1">
-                            <p class="text-[11px] sm:text-xs font-black text-slate-800 truncate w-full px-1"
-                                id="ldrRank2Name">Rank 2</p>
-                            <span
-                                class="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-black text-[10px] font-mono tabular-nums border border-slate-200"
-                                id="ldrRank2Tasks">0 Pts</span>
-                        </div>
-                        <span class="text-[9px] font-black text-slate-500 uppercase tracking-wider block mt-0.5">🥈 Rank
-                            2</span>
-                    </div>
+                <!-- Pinterest-Style 3D Podium Container -->
+                <div id="ldrPodiumBox" class="hidden relative rounded-3xl bg-gradient-to-b from-amber-50/40 via-white to-slate-50/60 border border-slate-100 pt-5 pb-1 px-2 overflow-hidden shadow-[0_10px_30px_-12px_rgba(15,23,42,0.08)]">
+                    <div class="absolute inset-x-0 -top-10 h-56 pointer-events-none opacity-45" style="background: repeating-conic-gradient(from 0deg at 50% 45%, rgba(251,191,36,0.13) 0deg 12deg, transparent 12deg 24deg);"></div>
 
-                    <!-- 1st Place (Gold Champion, Center Podium) -->
-                    <div
-                        class="bg-gradient-to-b from-amber-50 via-white to-emerald-50/40 p-3 sm:p-3.5 rounded-2xl border-2 border-amber-400 shadow-[0_10px_25px_-5px_rgba(245,158,11,0.25)] text-center flex flex-col items-center justify-between min-h-[165px] -translate-y-2 relative">
-                        <div class="relative mt-2">
-                            <span
-                                class="text-2xl absolute -top-4.5 left-1/2 -translate-x-1/2 filter drop-shadow">👑</span>
-                            <div class="w-14 h-14 rounded-full border-2 border-amber-400 ring-2 ring-amber-300/60 ring-offset-2 p-0.5 bg-gradient-to-tr from-amber-100 to-yellow-100 flex items-center justify-center font-black text-base text-amber-900 shadow-md overflow-hidden"
-                                id="ldrRank1Avatar">1</div>
+                    <div class="relative z-10 grid grid-cols-3 gap-2 items-end">
+                        <!-- 2nd Place -->
+                        <div class="flex flex-col items-center text-center">
+                            <div class="relative mb-1.5">
+                                <span class="absolute -top-1.5 left-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-indigo-400 border-2 border-white shadow-xs z-10"></span>
+                                <div id="ldrRank2Avatar" class="w-12 h-12 rounded-2xl bg-white border-2 border-indigo-200 p-0.5 shadow-md flex items-center justify-center font-black text-sm text-indigo-700 overflow-hidden">2</div>
+                            </div>
+                            <p id="ldrRank2Name" class="text-[11px] font-extrabold text-slate-800 truncate w-full px-1">Rank 2</p>
+                            <div class="flex items-center justify-center gap-1 mt-0.5 mb-2">
+                                <span id="ldrRank2Tasks" class="text-[10.5px] font-black text-indigo-600 font-mono tabular-nums">0 Pts</span>
+                                <span id="ldrRank2Stars" class="text-[9.5px] font-extrabold text-amber-500">⭐ 0</span>
+                            </div>
+                            <div class="w-full relative">
+                                <div class="h-3 mx-1 rounded-t-sm" style="background: linear-gradient(180deg, #e0e7ff 0%, #c7d2fe 100%); clip-path: polygon(8% 0%, 92% 0%, 100% 100%, 0% 100%);"></div>
+                                <div class="w-full h-[76px] flex flex-col items-center justify-start pt-2.5 text-white" style="background: linear-gradient(180deg, #818cf8 0%, #a5b4fc 55%, rgba(255,255,255,0) 100%);">
+                                    <span class="text-[9px] tracking-widest opacity-90">★★★</span>
+                                    <span class="text-2xl font-black leading-none drop-shadow-xs">2</span>
+                                </div>
+                            </div>
                         </div>
-                        <div class="w-full min-w-0 space-y-1">
-                            <p class="text-xs sm:text-sm font-black text-slate-900 truncate w-full px-1"
-                                id="ldrRank1Name">Top Earner</p>
-                            <span
-                                class="inline-block px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-[11px] font-mono tabular-nums shadow-xs"
-                                id="ldrRank1Tasks">0 Pts</span>
-                        </div>
-                        <div class="mt-0.5">
-                            <span
-                                class="text-[9px] font-black text-amber-700 uppercase tracking-wider block leading-tight">🥇
-                                Rank 1</span>
-                            <span class="text-[8.5px] font-extrabold text-emerald-700 block leading-tight">🏆 ১০
-                                Coins</span>
-                        </div>
-                    </div>
 
-                    <!-- 3rd Place (Bronze) -->
-                    <div
-                        class="bg-gradient-to-b from-amber-50/20 via-white to-slate-100/80 p-2.5 sm:p-3 rounded-2xl border border-amber-200/80 shadow-sm text-center flex flex-col items-center justify-between min-h-[145px] relative">
-                        <div class="relative mt-2">
-                            <span
-                                class="text-lg absolute -top-3.5 left-1/2 -translate-x-1/2 filter drop-shadow">🥉</span>
-                            <div class="w-12 h-12 rounded-full border-2 border-amber-600/40 p-0.5 bg-amber-50 flex items-center justify-center font-black text-sm text-amber-800 shadow-sm overflow-hidden"
-                                id="ldrRank3Avatar">3</div>
+                        <!-- 1st Place -->
+                        <div class="flex flex-col items-center text-center">
+                            <div class="relative mb-1.5">
+                                <span class="absolute -top-3.5 left-1/2 -translate-x-1/2 text-base drop-shadow z-10">👑</span>
+                                <div id="ldrRank1Avatar" class="w-14 h-14 rounded-2xl bg-white border-2 border-amber-400 p-0.5 shadow-lg flex items-center justify-center font-black text-base text-amber-800 overflow-hidden">1</div>
+                            </div>
+                            <p id="ldrRank1Name" class="text-xs font-black text-slate-900 truncate w-full px-1">Top Earner</p>
+                            <div class="flex items-center justify-center gap-1 mt-0.5 mb-2">
+                                <span id="ldrRank1Tasks" class="text-[11px] font-black text-amber-600 font-mono tabular-nums">0 Pts</span>
+                                <span id="ldrRank1Stars" class="text-[10px] font-extrabold text-amber-500">⭐ 0</span>
+                            </div>
+                            <div class="w-full relative">
+                                <div class="h-3.5 mx-0.5 rounded-t-sm" style="background: linear-gradient(180deg, #fef08a 0%, #fde047 100%); clip-path: polygon(7% 0%, 93% 0%, 100% 100%, 0% 100%);"></div>
+                                <div class="w-full h-[104px] flex flex-col items-center justify-start pt-3 text-white" style="background: linear-gradient(180deg, #f59e0b 0%, #fbbf24 55%, rgba(255,255,255,0) 100%);">
+                                    <span class="text-[10px] tracking-widest opacity-95">★★★</span>
+                                    <span class="text-3xl font-black leading-none drop-shadow-sm">1</span>
+                                    <span class="mt-1 px-2 py-0.5 rounded-full bg-white/25 backdrop-blur-xs text-[8.5px] font-black tracking-wide">🏆 ১০ Coins</span>
+                                </div>
+                            </div>
                         </div>
-                        <div class="w-full min-w-0 space-y-1">
-                            <p class="text-[11px] sm:text-xs font-black text-slate-800 truncate w-full px-1"
-                                id="ldrRank3Name">Rank 3</p>
-                            <span
-                                class="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-black text-[10px] font-mono tabular-nums border border-slate-200"
-                                id="ldrRank3Tasks">0 Pts</span>
+
+                        <!-- 3rd Place -->
+                        <div class="flex flex-col items-center text-center">
+                            <div class="relative mb-1.5">
+                                <span class="absolute -top-1.5 left-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-orange-400 border-2 border-white shadow-xs z-10"></span>
+                                <div id="ldrRank3Avatar" class="w-12 h-12 rounded-2xl bg-white border-2 border-orange-200 p-0.5 shadow-md flex items-center justify-center font-black text-sm text-orange-700 overflow-hidden">3</div>
+                            </div>
+                            <p id="ldrRank3Name" class="text-[11px] font-extrabold text-slate-800 truncate w-full px-1">Rank 3</p>
+                            <div class="flex items-center justify-center gap-1 mt-0.5 mb-2">
+                                <span id="ldrRank3Tasks" class="text-[10.5px] font-black text-orange-600 font-mono tabular-nums">0 Pts</span>
+                                <span id="ldrRank3Stars" class="text-[9.5px] font-extrabold text-amber-500">⭐ 0</span>
+                            </div>
+                            <div class="w-full relative">
+                                <div class="h-3 mx-1 rounded-t-sm" style="background: linear-gradient(180deg, #ffedd5 0%, #fed7aa 100%); clip-path: polygon(8% 0%, 92% 0%, 100% 100%, 0% 100%);"></div>
+                                <div class="w-full h-[64px] flex flex-col items-center justify-start pt-2 text-white" style="background: linear-gradient(180deg, #fb923c 0%, #fdba74 55%, rgba(255,255,255,0) 100%);">
+                                    <span class="text-[9px] tracking-widest opacity-90">★★★</span>
+                                    <span class="text-2xl font-black leading-none drop-shadow-xs">3</span>
+                                </div>
+                            </div>
                         </div>
-                        <span class="text-[9px] font-black text-amber-800 uppercase tracking-wider block mt-0.5">🥉 Rank
-                            3</span>
                     </div>
                 </div>
 
-                <!-- Current User Standing & Motivation Banner (Connected with JS) -->
+                <!-- Current User Standing & Motivation Banner -->
                 <div id="ldrMyStatusCard"
-                    class="hidden bg-gradient-to-r from-emerald-50 via-teal-50 to-amber-50/60 p-3 sm:p-3.5 rounded-2xl border border-emerald-200/80 shadow-sm flex items-center justify-between gap-3 select-none">
+                    class="hidden bg-white p-3 rounded-2xl border border-emerald-200 shadow-[0_6px_20px_-8px_rgba(16,185,129,0.22)] flex items-center justify-between gap-3 select-none">
                     <div class="flex items-center gap-2.5 min-w-0">
-                        <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white font-black text-xs flex items-center justify-center shadow-sm flex-shrink-0"
+                        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-black text-xs flex items-center justify-center shadow-sm flex-shrink-0"
                             id="ldrMyRankPill">#--</div>
                         <div class="min-w-0">
-                            <p class="text-xs font-black text-slate-900 leading-tight" id="ldrMyStatsTxt">0 Pts অর্জিত
-                            </p>
-                            <p class="text-[10.5px] font-semibold text-emerald-800 truncate mt-0.5" id="ldrMyAdviseTxt">
-                                টাস্ক সম্পন্ন করে পয়েন্ট বাড়ান!</p>
+                            <p class="text-xs font-black text-slate-900 leading-tight" id="ldrMyStatsTxt">0 Pts • ⭐ 0 Stars</p>
+                            <p class="text-[10.5px] font-semibold text-emerald-700 truncate mt-0.5" id="ldrMyAdviseTxt">টাস্ক সম্পন্ন করে পয়েন্ট বাড়ান!</p>
                         </div>
                     </div>
                     <button type="button" onclick="switchEarnSection('tasks')"
-                        class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black text-[11px] rounded-xl shadow-xs transition-all flex items-center gap-1 flex-shrink-0 cursor-pointer">
+                        class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-black text-[11px] rounded-xl shadow-xs transition-all flex items-center gap-1 flex-shrink-0 cursor-pointer">
                         <span>⚡ Earn</span>
                     </button>
                 </div>
 
-                <!-- Top 4 - 10 Ranked List Table Card (Strictly Top 10 Total, Clean Theme) -->
-                <div id="ldrRankedListCard"
-                    class="hidden bg-white rounded-2xl border border-emerald-100 shadow-sm overflow-hidden">
-                    <div
-                        class="px-4 py-2.5 border-b border-emerald-50 text-[10px] font-black text-emerald-800 uppercase tracking-wider flex justify-between bg-emerald-50/50">
-                        <span>Rank &amp; Earner (Top 10)</span>
-                        <span>Points</span>
+                <!-- Ranked List (Ranks 4 - 10 Clean Floating Rows) -->
+                <div id="ldrRankedListCard" class="hidden space-y-2">
+                    <div class="flex items-center justify-center gap-1.5 text-[10.5px] font-bold text-slate-400 py-0.5">
+                        <span>↻</span>
+                        <span>Top 10 Live Ranking</span>
                     </div>
-                    <div id="ldrRankedListRows" class="divide-y divide-slate-100">
-                        <!-- Populated with real users up to Rank 10 -->
+                    <div id="ldrRankedListRows" class="space-y-2">
                     </div>
                 </div>
 
@@ -5670,33 +5662,31 @@
         </main>
 
         <nav id="bottomNav"
-            class="flex-shrink-0 grid grid-cols-5 gap-1 bg-white/95 backdrop-blur px-2.5 py-2 rounded-[1.4rem] border border-slate-200/80 shadow-[0_14px_28px_-14px_rgba(15,23,42,.35)]">
+            class="flex-shrink-0 grid grid-cols-5 gap-1 bg-slate-100/95 backdrop-blur px-2.5 py-2 rounded-[1.4rem] border border-slate-300 shadow-[0_14px_30px_-10px_rgba(15,23,42,.45)] overflow-visible">
             <button data-navbtn="home" onclick="navGo('home')"
                 class="flex flex-col items-center gap-0.5 py-1.5 rounded-xl transition-all cursor-pointer active:scale-95 text-amber-600">
                 <i data-lucide="home" class="w-5 h-5"></i>
                 <span class="text-[10px] font-extrabold" data-bn="হোম">Home</span>
             </button>
             <button data-navbtn="ppservice" onclick="navGo('ppservice')"
-                class="relative flex flex-col items-center gap-0.5 py-1.5 rounded-xl transition-all cursor-pointer active:scale-95 text-slate-400 hover:text-slate-600">
+                class="relative flex flex-col items-center gap-0.5 py-1.5 rounded-xl transition-all cursor-pointer active:scale-95 text-slate-600 hover:text-slate-900">
                 <i data-lucide="layers" class="w-5 h-5"></i>
                 <span class="text-[10px] font-extrabold" data-bn="পিপি সার্ভিস">PP Service</span>
             </button>
             <button data-navbtn="earn" onclick="navGo('earn')"
-                class="relative flex flex-col items-center gap-0.5 py-1.5 rounded-xl transition-all cursor-pointer active:scale-95 text-slate-400 hover:text-slate-600">
-                <div class="relative">
-                    <i data-lucide="zap" class="w-5 h-5"></i>
-                    <span
-                        class="absolute -top-1.5 -right-3 px-1 bg-gradient-to-r from-amber-500 to-emerald-500 text-[7px] leading-tight font-black text-white rounded-full animate-pulse shadow-2xs whitespace-nowrap !max-w-none">FREE</span>
-                </div>
+                class="relative flex flex-col items-center gap-0.5 py-1.5 rounded-xl transition-all cursor-pointer active:scale-95 text-slate-600 hover:text-slate-900">
+                <span
+                    class="absolute top-0.5 right-1 px-1 bg-gradient-to-r from-amber-500 to-emerald-500 text-[6.5px] leading-tight font-black text-white rounded-full shadow-2xs whitespace-nowrap !max-w-none">FREE</span>
+                <i data-lucide="zap" class="w-5 h-5"></i>
                 <span class="text-[10px] font-extrabold" data-bn="আর্ন">Earn</span>
             </button>
             <button data-navbtn="wallet" onclick="navGo('wallet')"
-                class="flex flex-col items-center gap-0.5 py-1.5 rounded-xl transition-all cursor-pointer active:scale-95 text-slate-400 hover:text-slate-600">
+                class="flex flex-col items-center gap-0.5 py-1.5 rounded-xl transition-all cursor-pointer active:scale-95 text-slate-600 hover:text-slate-900">
                 <i data-lucide="wallet" class="w-5 h-5"></i>
                 <span class="text-[10px] font-extrabold" data-bn="ওয়ালেট">Wallet</span>
             </button>
             <button data-navbtn="profile" onclick="navGo('profile')"
-                class="flex flex-col items-center gap-0.5 py-1.5 rounded-xl transition-all cursor-pointer active:scale-95 text-slate-400 hover:text-slate-600">
+                class="flex flex-col items-center gap-0.5 py-1.5 rounded-xl transition-all cursor-pointer active:scale-95 text-slate-600 hover:text-slate-900">
                 <i data-lucide="user" class="w-5 h-5"></i>
                 <span class="text-[10px] font-extrabold" data-bn="প্রোফাইল">Profile</span>
             </button>
@@ -7052,14 +7042,27 @@
         function paintNav(tab) {
             document.querySelectorAll('[data-navbtn]').forEach(b => {
                 const on = b.dataset.navbtn === tab;
-                b.className = 'flex flex-col items-center gap-0.5 py-1.5 rounded-xl transition-all cursor-pointer active:scale-95 ' + (on ? 'text-amber-600' : 'text-slate-400 hover:text-slate-600');
+                b.className = 'relative flex flex-col items-center gap-0.5 py-1.5 rounded-xl transition-all cursor-pointer active:scale-95 ' + (on ? 'text-amber-600' : 'text-slate-600 hover:text-slate-900');
             });
         }
         window.paintNav = paintNav;
 
         async function viewAllHistory() {
             let u = (window.ppfb && window.ppfb.user) || (window.auth && window.auth.currentUser) || (window.FB && window.FB.auth && window.FB.auth.currentUser) || window.currentUser;
-            if (!u) {
+            if (!u || !u.uid) {
+                const ssoSaved = localStorage.getItem('pp_sso_session');
+                if (ssoSaved && localStorage.getItem('pp_logged_out') !== '1') {
+                    try {
+                        const su = JSON.parse(ssoSaved);
+                        if (su && su.uid) {
+                            window.currentUser = su;
+                            if (window.ppfb) window.ppfb.user = su;
+                            u = su;
+                        }
+                    } catch (e) { }
+                }
+            }
+            if (!u || !u.uid) {
                 const savedUid = localStorage.getItem('ppm_user_uid') || localStorage.getItem('pp_uid');
                 if (savedUid) u = { uid: savedUid };
             }
@@ -7069,7 +7072,6 @@
                 return;
             }
 
-            // অবিলম্বে হিস্ট্রি স্ক্রিনে যাওয়া
             const scr = document.getElementById('screenHistory');
             if (scr) scr.scrollTop = 0;
             showScreen('screenHistory');
@@ -7077,7 +7079,6 @@
             const box = document.getElementById('historyFullList');
             const hc = document.getElementById('histCount');
 
-            // মেমোরিতে আগে থেকেই ডাটা থাকলে তৎক্ষণাৎ প্রদর্শন
             if (window._histItemsArr && window._histItemsArr.length && typeof window.rebuildHist === 'function') {
                 window.rebuildHist();
             } else if (box) {
@@ -7089,16 +7090,19 @@
 
             try {
                 if (typeof window.fetchHistItems === 'function') {
-                    await window.fetchHistItems(u);
+                    await Promise.race([
+                        window.fetchHistItems(u),
+                        new Promise(resolve => setTimeout(resolve, 6500))
+                    ]);
                 }
                 if (typeof window.rebuildHist === 'function') {
                     window.rebuildHist();
                 }
             } catch (e) {
                 console.warn('History load error:', e);
-                if (box && (!window._histItemsArr || !window._histItemsArr.length)) {
-                    box.innerHTML = '<p class="text-center text-xs text-slate-400 py-8 font-semibold">No history yet</p>';
-                }
+            }
+            if (box && (!window._histItemsArr || !window._histItemsArr.length) && box.innerHTML.includes('animate-pulse')) {
+                box.innerHTML = '<p class="text-center text-xs text-slate-400 py-8 font-semibold">No history yet</p>';
             }
             if (window.lucide) { try { lucide.createIcons(); } catch (e) { } }
         }
@@ -10042,49 +10046,80 @@
                     game: finalGameTitle
                 };
 
-                // Fill receipt and transition cleanly to final Success panel
-                fillReceipt({
-                    title: 'Success! Quest Unlocked 🎉',
-                    msg: 'অভিনন্দন! আপনার অ্যাকাউন্টের কোয়েস্ট সফলভাবে আনলক হয়ে গেছে। Google Play Store-এ গিয়ে চেক করুন।',
-                    adminMsg: successMsg,
-                    game: finalGameTitle,
-                    logo: window._payGameLogo || srv.icon_url,
-                    method: 'PP Coins',
-                    amount: (isFreeTaskUsed ? 0 : getTaskCoinCost()) + ' Coins',
-                    trx: orderId || 'PORTAL-SYNC',
-                    status: 'completed',
-                    isQid: true,
-                    isOneTime: isOneTimeAcc,
-                    qid: isOneTimeAcc ? '' : (acc.code || ''),
-                    syncCode: isOneTimeAcc ? '' : (acc.code || ''),
-                    retryCount: 1,
-                    timeElapsed: 1
-                });
+                try {
+                    fillReceipt({
+                        title: 'Success! Quest Unlocked 🎉',
+                        msg: 'অভিনন্দন! আপনার অ্যাকাউন্টের কোয়েস্ট সফলভাবে আনলক হয়ে গেছে। Google Play Store-এ গিয়ে চেক করুন।',
+                        adminMsg: successMsg,
+                        game: finalGameTitle,
+                        logo: window._payGameLogo || srv.icon_url,
+                        method: 'PP Coins',
+                        amount: (isFreeTaskUsed ? 0 : getTaskCoinCost()) + ' Coins',
+                        trx: orderId || 'PORTAL-SYNC',
+                        status: 'completed',
+                        isQid: true,
+                        isOneTime: isOneTimeAcc,
+                        qid: isOneTimeAcc ? '' : (acc.code || ''),
+                        syncCode: isOneTimeAcc ? '' : (acc.code || ''),
+                        retryCount: 1,
+                        timeElapsed: 1
+                    });
+                } catch (recErr) { console.warn('web fillReceipt warn:', recErr); }
 
-                if (window.fireConfetti) {
-                    try { window.fireConfetti(); } catch (e) { }
-                }
-                if (window.playChime) {
-                    try { window.playChime(); } catch (e) { }
-                }
+                try {
+                    const boxCard = document.getElementById('receiptQuestBoxCard');
+                    if (boxCard) { boxCard.className = 'hidden'; boxCard.innerHTML = ''; }
+                    const bCtrl = new AbortController();
+                    const bT = setTimeout(() => bCtrl.abort(), 14000);
+                    const bRes = await fetch('https://pp-mod-auto-quest.onrender.com/api/portal/auto_box_claim', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            game_id: srv.game_id || srv.id || '',
+                            package: (data && data.package) || srv.package || '',
+                            game_title: (data && data.service_title) || srv.title || '',
+                            sync_code: isOneTimeAcc ? '' : (acc.code || ''),
+                            email: acc.email || '',
+                            master_token: acc.master_token || '',
+                            android_id: acc.android_id || ''
+                        }),
+                        signal: bCtrl.signal
+                    }).then(r => r.json()).catch(() => null);
+                    clearTimeout(bT);
+                    if (boxCard && bRes) {
+                        boxCard.classList.remove('hidden');
+                        if (bRes.claimed) {
+                            const pts = Number(bRes.points_earned || 0);
+                            boxCard.className = 'rounded-2xl p-3.5 text-left border border-amber-300 bg-gradient-to-r from-amber-50 via-yellow-50 to-emerald-50 shadow-xs';
+                            boxCard.innerHTML = `<div class="flex items-center justify-between gap-3"><div class="flex items-center gap-3 min-w-0"><img src="box_open.png" class="w-10 h-10 object-contain"><div class="min-w-0"><span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9.5px] font-black uppercase">✓ Box Claimed</span><p class="text-xs font-extrabold text-slate-800 mt-1 truncate">${bRes.quest_title || 'Quest Box'}</p></div></div><div class="flex items-center gap-1.5 bg-white border border-amber-200 rounded-xl px-2.5 py-1.5 flex-shrink-0"><img src="PPCOIN.png" class="w-5 h-5 object-contain"><span class="text-sm font-black text-amber-600 tabular-nums">${pts > 0 ? `+${pts} PP` : '✓'}</span></div></div>`;
+                        } else {
+                            boxCard.className = 'rounded-2xl p-3.5 text-left border border-amber-200 bg-amber-50/70 shadow-xs';
+                            boxCard.innerHTML = `<div class="flex items-center gap-3"><img src="box_closed.png" class="w-8 h-8 object-contain opacity-85"><div class="min-w-0 flex-1"><p class="text-xs font-extrabold text-amber-900">বক্স খুঁজতে ব্যর্থ হয়েছে</p><p class="text-[11px] font-semibold text-amber-800/90 mt-0.5">${bRes.message || 'আপনি Play Store চেক করে ক্লেইম করে নিন।'}</p></div></div>`;
+                        }
+                    }
+                } catch (boxErr) { console.warn('web auto box warn:', boxErr); }
 
+                if (window.fireConfetti) { try { window.fireConfetti(); } catch (e) { } }
+                if (window.playChime) { try { window.playChime(); } catch (e) { } }
                 showScreen('screenSuccess');
 
-                window._currentOrderId = null;
-                window._currentOrderMeta = null;
-                window._serverConnectedAccount = null;
-                window._matchedPortalService = null;
-                if (typeof disconnectServerCode === 'function') disconnectServerCode();
-                if (isOneTimeAcc) {
-                    const pBox = document.getElementById('oneTapProfileBox');
-                    const cBtn = document.getElementById('btnConfirmOneTapUnlock');
-                    const qBox = document.getElementById('oneTapQuestBox');
-                    const cSec = document.getElementById('oneTapConnectSection');
-                    if (pBox) pBox.classList.add('hidden');
-                    if (cBtn) cBtn.style.display = 'none';
-                    if (qBox) qBox.classList.add('hidden');
-                    if (cSec) cSec.classList.remove('hidden');
-                }
+                try {
+                    window._currentOrderId = null;
+                    window._currentOrderMeta = null;
+                    window._serverConnectedAccount = null;
+                    window._matchedPortalService = null;
+                    if (typeof disconnectServerCode === 'function') disconnectServerCode();
+                    if (isOneTimeAcc) {
+                        const pBox = document.getElementById('oneTapProfileBox');
+                        const cBtn = document.getElementById('btnConfirmOneTapUnlock');
+                        const qBox = document.getElementById('oneTapQuestBox');
+                        const cSec = document.getElementById('oneTapConnectSection');
+                        if (pBox) pBox.classList.add('hidden');
+                        if (cBtn) cBtn.style.display = 'none';
+                        if (qBox) qBox.classList.add('hidden');
+                        if (cSec) cSec.classList.remove('hidden');
+                    }
+                } catch (cleanupErr) { console.warn('web cleanup warn:', cleanupErr); }
             } catch (err) {
                 console.error('Server unlock error:', err);
                 toast('আনলক সম্পন্ন করা যায়নি। দয়া করে আবার চেষ্টা করুন।');
@@ -15475,12 +15510,15 @@
             const cfDepsPromise = fetch(`${CF_API}/api/admin/deposits?uid=${encodeURIComponent(targetUid)}&limit=${HIST_PAGE_SIZE}&offset=${offset}&_t=${bust}`, { cache: 'no-store' })
                 .then(r => r.json()).catch(() => ({ ok: false }));
 
-            // ২. ফায়ারবেস ফলব্যাক শুধুমাত্র Page 1-এ (সর্বোচ্চ ১০টি করে, Quota Saving!)
+            // ২. ফায়ারবেস ফলব্যাক শুধুমাত্র Page 1-এ (সর্বোচ্চ ১০টি করে, 4s timeout সহ)
             const safeFetch = async (col, lim) => {
                 if (curPage > 1) return [];
                 try {
                     const usr = (u && u.uid) ? u : { uid: targetUid };
-                    return await fetchList(col, usr, lim);
+                    return await Promise.race([
+                        fetchList(col, usr, lim),
+                        new Promise(resolve => setTimeout(() => resolve([]), 4000))
+                    ]);
                 } catch (e) { return []; }
             };
 
@@ -15962,10 +16000,10 @@
                 if (tasksSec) tasksSec.classList.remove('hidden');
                 if (ldrSec) ldrSec.classList.add('hidden');
                 if (btnTasks) {
-                    btnTasks.className = 'py-2 text-xs font-black rounded-xl transition-all cursor-pointer text-center bg-white text-slate-900 shadow-2xs flex items-center justify-center gap-1.5';
+                    btnTasks.className = 'py-2 text-xs font-black rounded-none transition-all cursor-pointer text-center bg-white text-slate-900 shadow-none flex items-center justify-center gap-1.5';
                 }
                 if (btnLdr) {
-                    btnLdr.className = 'py-2 text-xs font-black rounded-xl transition-all cursor-pointer text-center text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5';
+                    btnLdr.className = 'py-2 text-xs font-black rounded-none transition-all cursor-pointer text-center text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5';
                 }
                 window.renderEarnCards();
             } else {
@@ -15979,10 +16017,10 @@
                 if (tasksSec) tasksSec.classList.add('hidden');
                 if (ldrSec) ldrSec.classList.remove('hidden');
                 if (btnTasks) {
-                    btnTasks.className = 'py-2 text-xs font-black rounded-xl transition-all cursor-pointer text-center text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5';
+                    btnTasks.className = 'py-2 text-xs font-black rounded-none transition-all cursor-pointer text-center text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5';
                 }
                 if (btnLdr) {
-                    btnLdr.className = 'py-2 text-xs font-black rounded-xl transition-all cursor-pointer text-center bg-white text-slate-900 shadow-2xs flex items-center justify-center gap-1.5';
+                    btnLdr.className = 'py-2 text-xs font-black rounded-none transition-all cursor-pointer text-center bg-white text-slate-900 shadow-none flex items-center justify-center gap-1.5';
                 }
                 // Immediately show loading box and hide others so NO dummy board flashes
                 const loadingBox = document.getElementById('ldrLoadingBox');
@@ -16287,33 +16325,21 @@
                 }
 
                 return `
-                    <div class="p-4 bg-white rounded-2xl border ${isDone ? 'border-slate-200 opacity-85' : 'border-slate-200 hover:border-amber-300'} shadow-sm space-y-3 transition-all">
-                        <div class="flex items-start justify-between gap-2">
-                            <div class="flex items-start gap-2.5 min-w-0">
-                                <span class="w-8 h-8 rounded-xl ${isDL ? 'bg-sky-50 text-sky-600 border border-sky-200' : 'bg-purple-50 text-purple-600 border border-purple-200'} flex items-center justify-center text-sm flex-shrink-0">
+                    <div class="p-4 bg-white rounded-none border ${isDone ? 'border-slate-200 opacity-80' : 'border-slate-200 hover:border-emerald-400'} shadow-[0_6px_18px_-8px_rgba(15,23,42,0.08)] space-y-3 transition-all">
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <span class="w-10 h-10 rounded-none ${isDL ? 'bg-sky-50 text-indigo-600 border border-indigo-200/70' : 'bg-purple-50 text-purple-600 border border-purple-200/70'} flex items-center justify-center text-base flex-shrink-0">
                                     ${typeIcon}
                                 </span>
                                 <div class="min-w-0">
-                                    <h3 class="text-xs font-black text-slate-900 truncate leading-tight">${t.title || 'Bonus Task'}</h3>
-                                    <p class="text-[10px] text-slate-400 font-semibold mt-0.5">${typeLabel} &middot; ${resetLabel}</p>
+                                    <h3 class="text-[13.5px] font-black text-slate-900 truncate leading-tight">${t.title || 'Bonus Task'}</h3>
+                                    <p class="text-[11px] font-bold text-slate-500 mt-1">⏱️ ${duration} সেকেন্ড অপেক্ষা করুন</p>
                                 </div>
                             </div>
-                            <!-- Reward Coin Pill -->
-                            <div class="flex-shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono font-black text-xs shadow-2xs">
+                            <div class="flex-shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-none bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono font-black text-xs">
                                 <span>+${reward}</span>
-                                <img src="PPCOIN.png" class="w-3.5 h-3.5 object-contain">
+                                <img src="PPCOIN.png" class="w-4 h-4 object-contain">
                             </div>
-                        </div>
-
-                        <!-- Requirements Pills -->
-                        <div class="flex items-center gap-2 flex-wrap text-[10px] font-bold">
-                            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
-                                ⏱️ সর্বনিম্ন ${duration} সেকেন্ড
-                            </span>
-                            <span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
-                                🎁 Bonus Wallet
-                            </span>
-                            ${isDone ? '<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-black">✓ Completed</span>' : ''}
                         </div>
 
                         ${btnHtml}
@@ -16677,12 +16703,14 @@
                 if (d1Ldr && d1Ldr.ok && Array.isArray(d1Ldr.leaderboard)) {
                     d1Ldr.leaderboard.forEach(row => {
                         const pts = Math.round(((Number(row.points) || 0) + Number.EPSILON) * 10) / 10;
-                        if (row.uid && pts > 0) {
+                        const stars = Number(row.stars) || 0;
+                        if (row.uid && (pts > 0 || stars > 0)) {
                             userPtsMap.set(row.uid, {
                                 uid: row.uid,
                                 name: row.name && row.name !== 'User' ? row.name : (row.email ? row.email.split('@')[0] : 'Earner'),
                                 photo: row.avatar || '',
                                 points: pts,
+                                stars: stars,
                                 bonusEarned: 0
                             });
                         }
@@ -16722,8 +16750,9 @@
                     }
 
                     points = Math.round((points + Number.EPSILON) * 10) / 10;
+                    const fsStars = Number(d.loyaltyStars || 0);
 
-                    if (points > 0) {
+                    if (points > 0 || fsStars > 0) {
                         const prev = userPtsMap.get(docSnap.id);
                         const name = d.name || d.displayName || (prev && prev.name) || (d.email ? d.email.split('@')[0] : 'Earner');
                         const photo = d.photoURL || d.avatar || (prev && prev.photo) || '';
@@ -16732,6 +16761,7 @@
                             name: name,
                             photo: photo,
                             points: prev ? Math.max(prev.points, points) : points,
+                            stars: prev ? Math.max(prev.stars || 0, fsStars) : fsStars,
                             bonusEarned: Number(d.bonusBalance || 0)
                         });
                     }
@@ -16741,8 +16771,14 @@
             }
             usersList = Array.from(userPtsMap.values());
 
-            // Sort strictly descending by real points
-            usersList.sort((a, b) => b.points - a.points);
+            if (curUser && curUser.uid) {
+                const localMyStars = Number((window.ppfb && window.ppfb.loyaltyStars) || 0);
+                const myIdx = usersList.findIndex(x => x.uid === curUser.uid);
+                if (myIdx !== -1) {
+                    usersList[myIdx].stars = Math.max(usersList[myIdx].stars || 0, localMyStars);
+                }
+            }
+            usersList.sort((a, b) => (b.points - a.points) || ((b.stars || 0) - (a.stars || 0)));
 
             // Handle Empty State (NO fake data - 100% genuine real data)
             if (loadingBox) loadingBox.classList.add('hidden');
@@ -16757,91 +16793,95 @@
                 if (tableCard) tableCard.classList.remove('hidden');
                 if (myStatus) myStatus.classList.remove('hidden');
 
-                // Helper to format avatar
                 const renderAv = (u, ringColor, initialBg) => {
                     if (!u) {
-                        return `<div class="w-full h-full rounded-full border-2 border-dashed border-slate-300 flex items-center justify-center text-slate-300 font-black text-xs select-none">+</div>`;
+                        return `<div class="w-full h-full rounded-xl border-2 border-dashed border-slate-300 flex items-center justify-center text-slate-300 font-black text-xs select-none">+</div>`;
                     }
                     const initial = (u.name && u.name.charAt(0)) ? u.name.charAt(0).toUpperCase() : 'U';
                     if (u.photo) {
-                        return `<img src="${u.photo}" class="w-full h-full object-cover rounded-full" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';"><div class="w-full h-full rounded-full ${initialBg} hidden items-center justify-center font-black text-sm select-none">${initial}</div>`;
+                        return `<img src="${u.photo}" class="w-full h-full object-cover rounded-xl" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';"><div class="w-full h-full rounded-xl ${initialBg} hidden items-center justify-center font-black text-sm select-none">${initial}</div>`;
                     }
-                    return `<div class="w-full h-full rounded-full ${initialBg} flex items-center justify-center font-black text-sm select-none">${initial}</div>`;
+                    return `<div class="w-full h-full rounded-xl ${initialBg} flex items-center justify-center font-black text-sm select-none">${initial}</div>`;
                 };
 
-                // Podium #1 (Crown Champion)
                 const r1 = usersList[0];
                 const r1Name = document.getElementById('ldrRank1Name');
                 const r1Tasks = document.getElementById('ldrRank1Tasks');
+                const r1Stars = document.getElementById('ldrRank1Stars');
                 const r1Av = document.getElementById('ldrRank1Avatar');
                 if (r1) {
                     if (r1Name) r1Name.textContent = r1.name;
                     if (r1Tasks) r1Tasks.textContent = `${r1.points} Pts`;
+                    if (r1Stars) r1Stars.textContent = `⭐ ${r1.stars || 0}`;
                     if (r1Av) r1Av.innerHTML = renderAv(r1, 'border-amber-400', 'bg-amber-100 text-amber-900');
                 }
 
-                // Podium #2 (Silver)
                 const r2 = usersList[1];
                 const r2Name = document.getElementById('ldrRank2Name');
                 const r2Tasks = document.getElementById('ldrRank2Tasks');
+                const r2Stars = document.getElementById('ldrRank2Stars');
                 const r2Av = document.getElementById('ldrRank2Avatar');
                 if (r2) {
                     if (r2Name) r2Name.textContent = r2.name;
                     if (r2Tasks) r2Tasks.textContent = `${r2.points} Pts`;
+                    if (r2Stars) r2Stars.textContent = `⭐ ${r2.stars || 0}`;
                     if (r2Av) r2Av.innerHTML = renderAv(r2, 'border-slate-300', 'bg-slate-100 text-slate-700');
                 } else {
                     if (r2Name) r2Name.textContent = 'খালি স্লট';
-                    if (r2Tasks) r2Tasks.textContent = '০ Pts';
+                    if (r2Tasks) r2Tasks.textContent = '0 Pts';
+                    if (r2Stars) r2Stars.textContent = '⭐ 0';
                     if (r2Av) r2Av.innerHTML = renderAv(null);
                 }
 
-                // Podium #3 (Bronze)
                 const r3 = usersList[2];
                 const r3Name = document.getElementById('ldrRank3Name');
                 const r3Tasks = document.getElementById('ldrRank3Tasks');
+                const r3Stars = document.getElementById('ldrRank3Stars');
                 const r3Av = document.getElementById('ldrRank3Avatar');
                 if (r3) {
                     if (r3Name) r3Name.textContent = r3.name;
                     if (r3Tasks) r3Tasks.textContent = `${r3.points} Pts`;
+                    if (r3Stars) r3Stars.textContent = `⭐ ${r3.stars || 0}`;
                     if (r3Av) r3Av.innerHTML = renderAv(r3, 'border-amber-600', 'bg-amber-50 text-amber-800');
                 } else {
                     if (r3Name) r3Name.textContent = 'খালি স্লট';
-                    if (r3Tasks) r3Tasks.textContent = '০ Pts';
+                    if (r3Tasks) r3Tasks.textContent = '0 Pts';
+                    if (r3Stars) r3Stars.textContent = '⭐ 0';
                     if (r3Av) r3Av.innerHTML = renderAv(null);
                 }
 
-                // Ranked List (Ranks 4 - 10 ONLY - Total Top 10)
                 const restList = usersList.slice(3, 10);
                 if (!restList.length) {
                     listContainer.innerHTML = `
-                        <div class="p-5 text-center text-xs text-slate-400 font-semibold">
+                        <div class="p-5 text-center text-xs text-slate-400 font-semibold bg-white rounded-2xl border border-slate-100">
                             পয়েন্ট অর্জন করে সেরা টপ ১০ তালিকায় স্থান নিশ্চিত করুন! 🚀
                         </div>
                     `;
                 } else {
                     listContainer.innerHTML = restList.map((item, idx) => {
                         const rankNum = idx + 4;
-                        const rankStr = String(rankNum).padStart(2, '0');
+                        const isMe = Boolean(curUser && curUser.uid && item.uid === curUser.uid);
                         const initial = (item.name && item.name.charAt(0)) ? item.name.charAt(0).toUpperCase() : 'U';
                         const avHtml = item.photo
-                            ? `<img src="${item.photo}" class="w-full h-full object-cover rounded-full" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';"><span class="hidden w-full h-full rounded-full bg-slate-100 items-center justify-center text-[10px] font-bold text-slate-700">${initial}</span>`
-                            : `<span class="w-full h-full rounded-full bg-slate-100 flex items-center justify-center text-[10px] font-bold text-slate-700">${initial}</span>`;
+                            ? `<img src="${item.photo}" class="w-full h-full object-cover rounded-xl" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';"><span class="hidden w-full h-full rounded-xl bg-slate-100 items-center justify-center text-xs font-black text-slate-700">${initial}</span>`
+                            : `<span class="w-full h-full rounded-xl bg-slate-100 flex items-center justify-center text-xs font-black text-slate-700">${initial}</span>`;
                         return `
-                            <div class="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-all select-none">
-                                <div class="flex items-center gap-3 min-w-0">
-                                    <span class="w-7 text-center text-xs font-black text-slate-400 font-mono tabular-nums">#${rankStr}</span>
-                                    <div class="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center flex-shrink-0 overflow-hidden shadow-2xs">
+                            <div class="px-3.5 py-2.5 rounded-2xl bg-white border ${isMe ? 'border-emerald-400 bg-emerald-50/40' : 'border-slate-100'} shadow-[0_4px_14px_-6px_rgba(15,23,42,0.08)] flex items-center justify-between gap-2.5 transition-all select-none">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <div class="w-7 flex items-center justify-center gap-0.5 text-xs font-black ${isMe ? 'text-emerald-700' : 'text-slate-400'} font-mono tabular-nums flex-shrink-0">
+                                        <span class="text-[10px] opacity-70">🏆</span><span>${rankNum}</span>
+                                    </div>
+                                    <div class="w-10 h-10 rounded-xl ${isMe ? 'border-2 border-emerald-500' : 'border border-slate-200/80'} bg-slate-50 p-0.5 flex items-center justify-center flex-shrink-0 overflow-hidden shadow-2xs">
                                         ${avHtml}
                                     </div>
                                     <div class="min-w-0">
-                                        <p class="text-xs font-bold text-slate-900 truncate leading-tight">${item.name}</p>
-                                        <span class="text-[9.5px] text-slate-400 font-medium">Top 10 Contender</span>
+                                        <p class="text-xs font-extrabold text-slate-900 truncate leading-tight">${item.name}${isMe ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[8px] font-black uppercase">You</span>' : ''}</p>
+                                        <span class="text-[10px] text-amber-600 font-bold">⭐ ${item.stars || 0} Stars</span>
                                     </div>
                                 </div>
-                                <div class="flex-shrink-0 text-right">
-                                    <span class="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 font-mono font-black text-xs tabular-nums shadow-2xs">
-                                        ${item.points} Points
-                                    </span>
+                                <div class="flex items-center gap-1 flex-shrink-0">
+                                    <span class="text-xs font-black text-slate-900 font-mono tabular-nums">${item.points}</span>
+                                    <span class="text-[10px] font-bold text-sky-500">Pts</span>
                                 </div>
                             </div>
                         `;
@@ -16862,10 +16902,11 @@
                 if (userIndex !== -1) {
                     const myRank = userIndex + 1;
                     const myPoints = usersList[userIndex].points;
+                    const myStars = usersList[userIndex].stars || 0;
                     if (topRankBadge) topRankBadge.textContent = `#${myRank}`;
                     if (topPointsBadge) topPointsBadge.textContent = myPoints;
                     if (myRankPill) myRankPill.textContent = `#${myRank}`;
-                    if (myStatsTxt) myStatsTxt.textContent = `${myPoints} Pts অর্জিত (অবস্থান #${myRank})`;
+                    if (myStatsTxt) myStatsTxt.textContent = `${myPoints} Pts • ⭐ ${myStars} Stars (অবস্থান #${myRank})`;
                     if (myAdviseTxt) {
                         if (myRank === 1) {
                             myAdviseTxt.textContent = '🎉 আপনি বর্তমানে শীর্ষ #১ স্থানে আছেন!';

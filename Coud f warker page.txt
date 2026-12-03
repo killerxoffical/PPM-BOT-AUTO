@@ -3825,21 +3825,29 @@ export default {
         const monthKey = (url.searchParams.get("month") || "").trim() || getDhakaMonthKey();
         const reqUid = (url.searchParams.get("uid") || "").trim();
         const { results } = await env.DB.prepare(`
-          SELECT uid, name, email, avatar, ROUND(COALESCE(monthlyPoints, 0), 1) as points, monthlyPointsMonth
+          SELECT uid, name, email, avatar,
+                 ROUND(COALESCE(monthlyPoints, 0), 1) as points,
+                 COALESCE(loyaltyStars, 0) as stars,
+                 monthlyPointsMonth
           FROM user_wallets
-          WHERE monthlyPointsMonth = ? AND COALESCE(monthlyPoints, 0) > 0 AND COALESCE(banned, 0) = 0
-          ORDER BY monthlyPoints DESC, updatedAt ASC
+          WHERE ((monthlyPointsMonth = ? AND COALESCE(monthlyPoints, 0) > 0) OR COALESCE(loyaltyStars, 0) > 0)
+            AND COALESCE(banned, 0) = 0
+          ORDER BY monthlyPoints DESC, loyaltyStars DESC, updatedAt ASC
           LIMIT 50
         `).bind(monthKey).all();
 
         let myPts = 0;
+        let myStars = 0;
         if (reqUid) {
-          const me = await env.DB.prepare(`SELECT ROUND(COALESCE(monthlyPoints, 0), 1) as points, monthlyPointsMonth FROM user_wallets WHERE uid = ? LIMIT 1`).bind(reqUid).first();
-          if (me && me.monthlyPointsMonth === monthKey) {
-            myPts = Number(me.points) || 0;
+          const me = await env.DB.prepare(`SELECT ROUND(COALESCE(monthlyPoints, 0), 1) as points, COALESCE(loyaltyStars, 0) as stars, monthlyPointsMonth FROM user_wallets WHERE uid = ? LIMIT 1`).bind(reqUid).first();
+          if (me) {
+            if (me.monthlyPointsMonth === monthKey) {
+              myPts = Number(me.points) || 0;
+            }
+            myStars = Number(me.stars) || 0;
           }
         }
-        return json({ ok: true, monthKey, leaderboard: results || [], myPoints: myPts });
+        return json({ ok: true, monthKey, leaderboard: results || [], myPoints: myPts, myStars });
       }
 
       // 8j. Admin-Only Selective / Full History Cleanup & Free D1 Storage
@@ -4385,15 +4393,17 @@ export default {
         `).bind(slotId, uid, nextIdx, expiresAt, now, now, now).run();
 
         const txId = `TX-SLOT-${now}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-        await env.DB.prepare(`
-          INSERT INTO transactions (id, uid, kind, title, amount, status, info, createdAt, updatedAt)
-          VALUES (?, ?, 'DEBIT', ?, ?, 'completed', ?, ?, ?)
-        `).bind(txId, uid, `Cloud Slot #${nextIdx} Unlock + 1st Month`, totalCost, `Unlock: ${pricing.unlockFee} + 30d: ${pricing.monthlyFee}`, now, now).run().catch(() => {});
-
         const afterW = await env.DB.prepare(`SELECT balance FROM user_wallets WHERE uid = ?`).bind(uid).first().catch(() => null);
+        const afterBal = roundCoin(afterW ? afterW.balance : 0);
+        const beforeBal = roundCoin(afterBal + totalCost);
+        await env.DB.prepare(`
+          INSERT INTO transactions (id, uid, kind, title, game, info, amount, status, previousBalance, balance_before, balance_after, createdAt)
+          VALUES (?, ?, 'DEBIT', ?, 'PP Cloud', ?, ?, 'completed', ?, ?, ?, ?)
+        `).bind(txId, uid, `Cloud Slot #${nextIdx} Unlock + 1st Month`, `Unlock: ${pricing.unlockFee} + 30d: ${pricing.monthlyFee}`, -Math.abs(totalCost), beforeBal, beforeBal, afterBal, now).run().catch(() => {});
+
         return json({
           ok: true,
-          balance: roundCoin(afterW ? afterW.balance : 0),
+          balance: afterBal,
           deducted: totalCost,
           slot: { id: slotId, uid, slotIndex: nextIdx, isFreeForever: false, isAdminGranted: false, status: 'empty', email: '', code: '', country: 'US', expiresAt, daysLeft: 30 },
           message: `Slot #${nextIdx} আনলক হয়েছে! এখন ইমেইল অ্যাড করুন।`
@@ -4436,15 +4446,17 @@ export default {
           .bind(newStatus, newExp, now, now, slotId, uid).run();
 
         const txId = `TX-RENEW-${now}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-        await env.DB.prepare(`
-          INSERT INTO transactions (id, uid, kind, title, amount, status, info, createdAt, updatedAt)
-          VALUES (?, ?, 'DEBIT', ?, ?, 'completed', ?, ?, ?)
-        `).bind(txId, uid, `Cloud Slot #${slot.slotIndex} Monthly Unlock (30d)`, fee, slot.code || slot.email || slotId, now, now).run().catch(() => {});
-
         const afterW = await env.DB.prepare(`SELECT balance FROM user_wallets WHERE uid = ?`).bind(uid).first().catch(() => null);
+        const afterBal = roundCoin(afterW ? afterW.balance : 0);
+        const beforeBal = roundCoin(afterBal + fee);
+        await env.DB.prepare(`
+          INSERT INTO transactions (id, uid, kind, title, game, info, amount, status, previousBalance, balance_before, balance_after, createdAt)
+          VALUES (?, ?, 'DEBIT', ?, 'PP Cloud', ?, ?, 'completed', ?, ?, ?, ?)
+        `).bind(txId, uid, `Cloud Slot #${slot.slotIndex} Monthly Unlock (30d)`, slot.code || slot.email || slotId, -Math.abs(fee), beforeBal, beforeBal, afterBal, now).run().catch(() => {});
+
         return json({
           ok: true,
-          balance: roundCoin(afterW ? afterW.balance : 0),
+          balance: afterBal,
           deducted: fee,
           expiresAt: newExp,
           status: newStatus,
