@@ -2834,23 +2834,35 @@ export default {
       // 1g. Profile Update on Cloudflare D1 (Explicit empty tgChatId clears link while NEVER resetting tgRewardClaimed)
       if (path === "/api/user/update" && request.method === "POST") {
         const body = await request.json();
-        const { uid, name, avatar, tgChatId } = body;
+        const { uid, name, avatar, tgChatId, email } = body;
         if (!uid) return json({ ok: false, error: "Missing uid" }, 400);
 
         const hasTgField = Object.prototype.hasOwnProperty.call(body, "tgChatId");
         const tgVal = hasTgField ? String(tgChatId || "").trim() : null;
+        const cleanAv = (avatar !== undefined && avatar !== null && String(avatar).trim() !== "") ? String(avatar).trim() : null;
+        const cleanName = (name !== undefined && name !== null && String(name).trim() !== "") ? String(name).trim() : null;
+        const cleanEmail = (email !== undefined && email !== null && String(email).trim().includes("@")) ? String(email).trim() : null;
 
         await env.DB.prepare(`
-          INSERT INTO user_wallets (uid, name, avatar, tgChatId, updatedAt)
-          VALUES (?, ?, ?, ?, ?)
+          INSERT INTO user_wallets (uid, name, email, avatar, tgChatId, updatedAt)
+          VALUES (?, COALESCE(?, 'User'), COALESCE(?, ''), COALESCE(?, ''), COALESCE(?, ''), ?)
           ON CONFLICT(uid) DO UPDATE SET
-            name = COALESCE(excluded.name, user_wallets.name),
-            avatar = COALESCE(excluded.avatar, user_wallets.avatar),
-            tgChatId = CASE WHEN ? = 1 THEN COALESCE(excluded.tgChatId, '') ELSE user_wallets.tgChatId END,
+            name = COALESCE(?, user_wallets.name),
+            email = CASE WHEN COALESCE(user_wallets.email, '') = '' AND ? IS NOT NULL THEN ? ELSE user_wallets.email END,
+            avatar = COALESCE(?, user_wallets.avatar),
+            tgChatId = CASE WHEN ? = 1 THEN COALESCE(?, '') ELSE user_wallets.tgChatId END,
             updatedAt = excluded.updatedAt
-        `).bind(uid, name || null, avatar || null, tgVal, Date.now(), hasTgField ? 1 : 0).run();
+        `).bind(
+          uid, cleanName, cleanEmail, cleanAv, tgVal, Date.now(),
+          cleanName, cleanEmail, cleanEmail, cleanAv, hasTgField ? 1 : 0, tgVal
+        ).run();
 
-        return json({ ok: true });
+        if (cleanAv || cleanName) {
+          _leaderboardCache = null;
+          _leaderboardCacheAt = 0;
+        }
+
+        return json({ ok: true, avatar: cleanAv, name: cleanName });
       }
 
       // 1b. Public In-Memory Edge Cache

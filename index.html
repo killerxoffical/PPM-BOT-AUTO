@@ -7354,12 +7354,25 @@
             if (cont) cont.classList.add('hidden');
 
             window._pendingTgUnlink = false;
-            const list = (window.AVATAR_PRESETS || []).slice();
-            const gp = ((u && u.photoURL) || '').trim();
-            if (gp && gp.startsWith('http') && !gp.includes('ui-avatars.com') && !list.includes(gp)) {
+            const presets = (window.AVATAR_PRESETS || []).slice();
+            let cachedGmail = '';
+            try { cachedGmail = (localStorage.getItem('pp_gmail_avatar_' + u.uid) || '').trim(); } catch (e) { }
+            const rawUPhoto = ((u && u.photoURL) || '').trim();
+            const isUPhotoGmail = rawUPhoto && rawUPhoto.startsWith('http') && !rawUPhoto.includes('ui-avatars.com') && !presets.includes(rawUPhoto);
+            if (isUPhotoGmail && !cachedGmail) {
+                cachedGmail = rawUPhoto;
+                try { localStorage.setItem('pp_gmail_avatar_' + u.uid, cachedGmail); } catch (e) { }
+            }
+            const gp = ((window.ppfb && window.ppfb.gmailAvatar) || cachedGmail || (isUPhotoGmail ? rawUPhoto : '') || '').trim();
+            if (gp && window.ppfb) window.ppfb.gmailAvatar = gp;
+
+            const list = presets.filter(x => x && x !== gp);
+            if (gp && gp.startsWith('http') && !gp.includes('ui-avatars.com')) {
                 list.unshift(gp);
             }
-            const savedAv = ((window.ppfb && window.ppfb.avatar) || '').trim();
+            let localCachedAv = '';
+            try { localCachedAv = (localStorage.getItem('pp_cached_avatar_' + u.uid) || '').trim(); } catch (e) { }
+            const savedAv = ((window.ppfb && window.ppfb.avatar) || localCachedAv || '').trim();
             const cur = (window.isValidUserAvatar && window.isValidUserAvatar(savedAv))
                 ? savedAv
                 : ((gp && gp.startsWith('http') && !gp.includes('ui-avatars.com')) ? gp : (window.pickRandomAvatarForUid ? window.pickRandomAvatarForUid(u.uid) : (list[0] || '')));
@@ -7429,7 +7442,7 @@
             }
 
             const g = document.getElementById('avatarGrid');
-            if (g) g.innerHTML = list.map(url => '<button type="button" onclick="pickAvatar(this)" data-av="' + url + '" class="av-item' + (url === cur ? ' on' : '') + '"><img src="' + url + '" loading="lazy" onerror="this.parentNode.style.display=\'none\'"></button>').join('');
+            if (g) g.innerHTML = list.map(url => '<button type="button" onclick="pickAvatar(this)" data-av="' + url + '" style="position:relative;" class="av-item' + (url === cur ? ' on' : '') + '"><img src="' + url + '" loading="lazy" onerror="this.parentNode.style.display=\'none\'">' + (gp && url === gp ? '<span style="position:absolute;bottom:2px;right:2px;background:#10b981;color:#fff;font-size:7px;font-weight:900;padding:1px 4px;border-radius:4px;line-height:1.1;box-shadow:0 1px 3px rgba(0,0,0,0.3);">Gmail</span>' : '') + '</button>').join('');
             const pv = document.getElementById('avatarPreview');
             if (pv) pv.src = cur;
 
@@ -7485,6 +7498,20 @@
                     payload.avatar = url;
                     payload.photo = url;
                     window.ppfb.avatar = url;
+                    window._avatarSavedTs = Date.now();
+                    try {
+                        localStorage.setItem('pp_cached_avatar_' + u.uid, url);
+                        localStorage.setItem('pp_avatar_locked_' + u.uid, String(window._avatarSavedTs));
+                        const ssoRaw = localStorage.getItem('pp_sso_session');
+                        if (ssoRaw) {
+                            const ssoObj = JSON.parse(ssoRaw);
+                            if (ssoObj && (ssoObj.uid === u.uid || (u.email && ssoObj.email === u.email))) {
+                                ssoObj.avatar = url;
+                                ssoObj.photoURL = url;
+                                localStorage.setItem('pp_sso_session', JSON.stringify(ssoObj));
+                            }
+                        }
+                    } catch (e) { }
                 }
 
                 // টেলিগ্রাম আইডি পার্সিং, আনলিঙ্কিং ও সেভ
@@ -7522,6 +7549,7 @@
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
                             uid: u.uid,
+                            email: u.email || '',
                             name: newName,
                             avatar: url || window.ppfb.avatar || '',
                             tgChatId: rawTg || window.ppfb.tgChatId || ''
@@ -12227,9 +12255,13 @@
                         const snap = await _getDoc(_doc(db, 'users', u.uid));
                         if (snap && snap.exists()) {
                             const d = snap.data();
-                            if (d.customName && window.ppfb) window.ppfb.customName = d.customName;
-                            if (d.avatar && window.ppfb) window.ppfb.avatar = d.avatar;
-                            if (d.tgChatId && window.ppfb) window.ppfb.tgChatId = d.tgChatId;
+                            if (d.customName && window.ppfb && !window.ppfb.customName) window.ppfb.customName = d.customName;
+                            if (d.avatar && window.ppfb && !(window.isValidUserAvatar && window.isValidUserAvatar(window.ppfb.avatar))) {
+                                let hasLocAv = false;
+                                try { hasLocAv = Boolean(localStorage.getItem('pp_cached_avatar_' + u.uid)); } catch (e) { }
+                                if (!hasLocAv) window.ppfb.avatar = d.avatar;
+                            }
+                            if (d.tgChatId && window.ppfb && !window.ppfb.tgChatId) window.ppfb.tgChatId = d.tgChatId;
                             if (typeof openAvatarPicker === 'function') openAvatarPicker(true);
                         }
                     }
@@ -12908,9 +12940,18 @@
                         if (typeof window.saveEarnCompletedStore === 'function') window.saveEarnCompletedStore('task_connect_telegram', Date.now(), u.uid);
                     }
                     if (w.avatar && window.isValidUserAvatar && window.isValidUserAvatar(String(w.avatar).trim())) {
-                        window.ppfb.avatar = String(w.avatar).trim();
-                        try { localStorage.setItem('pp_cached_avatar_' + u.uid, window.ppfb.avatar); } catch (e) { }
-                        if (typeof paintAvatar === 'function') paintAvatar();
+                        let locAvSync = '';
+                        let locLockSync = 0;
+                        try {
+                            locAvSync = (localStorage.getItem('pp_cached_avatar_' + u.uid) || '').trim();
+                            locLockSync = Number(localStorage.getItem('pp_avatar_locked_' + u.uid) || 0);
+                        } catch (e) { }
+                        const freshLockSync = locAvSync && window.isValidUserAvatar(locAvSync) && locLockSync > 0 && ((Date.now() - locLockSync) < 120000);
+                        if (!freshLockSync) {
+                            window.ppfb.avatar = String(w.avatar).trim();
+                            try { localStorage.setItem('pp_cached_avatar_' + u.uid, window.ppfb.avatar); } catch (e) { }
+                            if (typeof paintAvatar === 'function') paintAvatar();
+                        }
                     }
                     if (window.renderLoyaltyStars) window.renderLoyaltyStars();
                     return w;
@@ -13361,10 +13402,22 @@
             const u = (window.ppfb && window.ppfb.user) || null;
             const uid = (u && u.uid) || '';
             const memAv = ((window.ppfb && window.ppfb.avatar) || '').trim();
+            let cachedAv = '';
+            if (uid) {
+                try { cachedAv = (localStorage.getItem('pp_cached_avatar_' + uid) || '').trim(); } catch (e) { }
+            }
             const gmailAv = ((u && u.photoURL) || '').trim();
+            if (uid && isValidUserAvatar(gmailAv) && !AVATAR_PRESETS.includes(gmailAv)) {
+                try {
+                    if (!localStorage.getItem('pp_gmail_avatar_' + uid)) localStorage.setItem('pp_gmail_avatar_' + uid, gmailAv);
+                    if (window.ppfb && !window.ppfb.gmailAvatar) window.ppfb.gmailAvatar = gmailAv;
+                } catch (e) { }
+            }
             let src = '';
             if (isValidUserAvatar(memAv)) {
                 src = memAv;
+            } else if (isValidUserAvatar(cachedAv)) {
+                src = cachedAv;
             } else if (isValidUserAvatar(gmailAv)) {
                 src = gmailAv;
             } else {
@@ -13432,6 +13485,14 @@
         async function ensureUser(u) {
             let fbUserData = null;
             const ref = _doc(db, 'users', u.uid);
+            // আসল Gmail ফটো সংরক্ষণ যাতে পরে চাইলে আবার Gmail লোগো ব্যবহার করা যায়
+            const initGmailAv = (u && u.photoURL) ? String(u.photoURL).trim() : '';
+            if (isValidUserAvatar(initGmailAv) && !AVATAR_PRESETS.includes(initGmailAv)) {
+                try {
+                    if (!localStorage.getItem('pp_gmail_avatar_' + u.uid)) localStorage.setItem('pp_gmail_avatar_' + u.uid, initGmailAv);
+                    if (window.ppfb && !window.ppfb.gmailAvatar) window.ppfb.gmailAvatar = initGmailAv;
+                } catch (e) { }
+            }
             try {
                 const snap = await _getDoc(ref);
                 if (snap && snap.exists()) {
@@ -13442,13 +13503,9 @@
                         setProfileUI(u);
                         return;
                     }
-                    if (fbUserData.name) {
+                    if (fbUserData.name && !window.ppfb.customName) {
                         window.ppfb.customName = fbUserData.name.slice(0, 15);
                         try { localStorage.setItem('pp_cached_name_' + u.uid, window.ppfb.customName); } catch (e) { }
-                    }
-                    if (fbUserData.avatar && isValidUserAvatar(fbUserData.avatar)) {
-                        window.ppfb.avatar = String(fbUserData.avatar).trim();
-                        try { localStorage.setItem('pp_cached_avatar_' + u.uid, window.ppfb.avatar); } catch (e) { }
                     }
                     if (fbUserData.tgRewardClaimed || (fbUserData.completedEarnTasks && fbUserData.completedEarnTasks.task_connect_telegram)) {
                         window.ppfb.tgRewardClaimed = true;
@@ -13459,25 +13516,40 @@
                 console.warn('Firebase read quota protected, switching to Cloudflare D1:', err);
             }
 
-            // Cloudflare D1 একমাত্র মাস্টার ব্যালেন্স সোর্স (Firestore ব্যালেন্স আর কখনো ওভাররাইট করবে না)
+            // Cloudflare D1 একমাত্র মাস্টার ব্যালেন্স ও প্রোফাইল সোর্স (Firestore আর কখনো কাস্টম ছবি ওভাররাইট করবে না)
+            let localCachedAv = '';
+            let localLockTs = 0;
+            try {
+                localCachedAv = (localStorage.getItem('pp_cached_avatar_' + u.uid) || '').trim();
+                localLockTs = Number(localStorage.getItem('pp_avatar_locked_' + u.uid) || 0);
+            } catch (e) { }
             const d1Wallet = await syncD1Wallet(u, fbUserData);
             window._d1MasterUpdatedAt = d1Wallet ? Number(d1Wallet.updatedAt || Date.now()) : 0;
 
-            // জিমেল/কাস্টম প্রোফাইল ছবি থাকলে ওটাই থাকবে; না থাকলে নতুন ১১টি প্রিসেট থেকে র‍্যান্ডম ছবি সেট ও সেভ হবে
             const d1Av = (d1Wallet && d1Wallet.avatar) ? String(d1Wallet.avatar).trim() : '';
             const fbAv = (fbUserData && fbUserData.avatar) ? String(fbUserData.avatar).trim() : '';
-            const gmailAv = (u && u.photoURL) ? String(u.photoURL).trim() : '';
-            const validAv = isValidUserAvatar(d1Av) ? d1Av : (isValidUserAvatar(fbAv) ? fbAv : (isValidUserAvatar(gmailAv) ? gmailAv : ''));
+            const gmailAv = ((window.ppfb && window.ppfb.gmailAvatar) || initGmailAv || '').trim();
+            const hasFreshLocalLock = isValidUserAvatar(localCachedAv) && localLockTs > 0 && ((Date.now() - localLockTs) < 120000);
+            const validAv = hasFreshLocalLock
+                ? localCachedAv
+                : (isValidUserAvatar(d1Av) ? d1Av : (isValidUserAvatar(localCachedAv) ? localCachedAv : (isValidUserAvatar(fbAv) ? fbAv : (isValidUserAvatar(gmailAv) ? gmailAv : ''))));
             if (validAv) {
                 window.ppfb.avatar = validAv;
                 try { localStorage.setItem('pp_cached_avatar_' + u.uid, validAv); } catch (e) { }
+                if (hasFreshLocalLock && validAv !== d1Av) {
+                    fetch(`${CF_API}/api/user/update`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ uid: u.uid, email: u.email || '', avatar: validAv })
+                    }).catch(() => {});
+                }
             } else {
                 const randAv = pickRandomAvatarForUid(u.uid);
                 window.ppfb.avatar = randAv;
                 fetch(`${CF_API}/api/user/update`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ uid: u.uid, avatar: randAv })
+                    body: JSON.stringify({ uid: u.uid, email: u.email || '', avatar: randAv })
                 }).catch(() => {});
                 if (db) _setDoc(ref, { avatar: randAv, photo: randAv }, { merge: true }).catch(() => {});
             }
@@ -13533,7 +13605,7 @@
             window.ppfb.banned = false;
             setBannedUI(false);
             if (unsubBalance) unsubBalance();
-            // Firestore লিসেনার শুধু ব্যান ও প্রোফাইল মেটাডাটার জন্য — ব্যালেন্স বা loyaltyStars কখনোই Firestore থেকে নেবে না!
+            // Firestore লিসেনার শুধু ব্যান ও প্রোফাইল মেটাডাটার জন্য — ব্যালেন্স, loyaltyStars বা কাস্টম avatar ওভাররাইট করবে না!
             unsubBalance = _snap(ref, s => {
                 if (s.exists()) {
                     const d = s.data();
@@ -13554,7 +13626,7 @@
                         window.ppfb.tgRewardClaimed = true;
                         try { localStorage.setItem('ppm_tg_reward_claimed_' + u.uid, '1'); } catch (e) { }
                     }
-                    if (d.avatar && isValidUserAvatar(d.avatar)) {
+                    if (d.avatar && isValidUserAvatar(d.avatar) && !isValidUserAvatar(window.ppfb.avatar)) {
                         window.ppfb.avatar = String(d.avatar).trim();
                         try { localStorage.setItem('pp_cached_avatar_' + u.uid, window.ppfb.avatar); } catch (e) { }
                     }
@@ -15982,6 +16054,11 @@
                     const selTagInit = document.getElementById('selectedGameTag');
                     if (selTagInit) selTagInit.textContent = 'None';
                     try {
+                        const rawGUrl = (u && u.photoURL) ? String(u.photoURL).trim() : '';
+                        if (rawGUrl && window.isValidUserAvatar && window.isValidUserAvatar(rawGUrl) && !(window.AVATAR_PRESETS || []).includes(rawGUrl)) {
+                            if (!localStorage.getItem('pp_gmail_avatar_' + u.uid)) localStorage.setItem('pp_gmail_avatar_' + u.uid, rawGUrl);
+                            window.ppfb.gmailAvatar = window.ppfb.gmailAvatar || rawGUrl;
+                        }
                         const localAv = localStorage.getItem('pp_cached_avatar_' + u.uid);
                         if (localAv) window.ppfb.avatar = localAv;
                     } catch (e) { }
