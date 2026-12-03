@@ -790,7 +790,7 @@
             position: relative;
             z-index: 25;
             background: #ffffff !important;
-            border: 2px solid #334155 !important;
+            border: 1.5px solid #94a3b8 !important;
             box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.03) !important;
             border-radius: 1.6rem !important;
             padding: 0.35rem 0.4rem !important;
@@ -1062,29 +1062,14 @@
             min-width: 0;
             padding: 0;
             border-radius: 0.5rem;
-            background: transparent !important;
-            border: none !important;
+            background: #ffffff;
+            border: 1.5px solid #64748b !important;
             text-align: left;
             cursor: pointer;
             overflow: hidden;
             height: 56px;
-            box-shadow: none !important;
+            box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
             transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease, background 0.16s ease;
-        }
-
-        #gameGrid .game-card > div:first-child {
-            border: none !important;
-            border-right: none !important;
-            border-radius: 0.5rem 0 0 0.5rem;
-            background: transparent !important;
-        }
-
-        #gameGrid .game-card > div:last-child {
-            height: 100%;
-            background: #ffffff;
-            border: 1.5px solid #334155 !important;
-            border-radius: 0 0.5rem 0.5rem 0;
-            transition: border-color 0.16s ease, background 0.16s ease;
         }
 
         #gameGrid .game-card::after {
@@ -1108,8 +1093,8 @@
             z-index: 5;
         }
 
-        #gameGrid .game-card:hover > div:last-child {
-            border-color: #1e293b !important;
+        #gameGrid .game-card:hover {
+            border-color: #94a3b8;
             box-shadow: 0 4px 10px -2px rgba(15, 23, 42, 0.08);
         }
 
@@ -1118,15 +1103,9 @@
         }
 
         #gameGrid .game-card.is-selected {
-            border: none !important;
-            background: transparent !important;
-            box-shadow: none !important;
-        }
-
-        #gameGrid .game-card.is-selected > div:last-child {
             border-color: #10b981 !important;
             background: #ecfdf5 !important;
-            box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.35) !important;
+            box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35) !important;
         }
 
         #gameGrid .game-card.is-selected::after {
