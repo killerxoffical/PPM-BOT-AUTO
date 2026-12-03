@@ -4353,7 +4353,7 @@
                     </div>
 
                     <!-- ছবির নিচে পূর্ণাঙ্গ (Full Width) সুন্দর UID বার -->
-                    <div class="mt-2 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/90 flex items-center justify-between gap-2 active:scale-[0.99] transition-all cursor-pointer shadow-2xs"
+                    <div class="mt-2 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border-[1.5px] border-slate-400 flex items-center justify-between gap-2 active:scale-[0.99] transition-all cursor-pointer shadow-2xs"
                         onclick="copyNumber((window.ppfb&&window.ppfb.user&&window.ppfb.user.uid)||'')"
                         title="Tap to copy UID">
                         <div class="flex items-center gap-1.5 min-w-0">
@@ -4755,7 +4755,7 @@
                                 class="text-[10px] font-bold text-slate-700 truncate select-all mt-0.5">
                                 —</p>
                         </div>
-                        <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2 cursor-pointer active:scale-98 transition-all min-w-0"
+                        <div class="bg-slate-50 border-[1.5px] border-slate-400 rounded-xl p-2 cursor-pointer active:scale-98 transition-all min-w-0"
                             onclick="copyText(document.getElementById('profileUid').textContent, 'UID কপি হয়েছে!')"
                             title="Click to copy UID">
                             <div class="flex items-center justify-between">
@@ -5387,7 +5387,7 @@
             <div id="earnHeroSlot" class="relative w-full">
                 <!-- Top Hero Banner Card 1: Task Hero Card -->
                 <div id="earnTasksHeroCard"
-                    class="relative overflow-hidden rounded-none p-4 sm:p-5 border border-emerald-700/40 shadow-none bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 text-white flex flex-col justify-between min-h-[142px] select-none hero-swap-fade">
+                    class="relative overflow-hidden rounded-2xl p-4 sm:p-5 border border-emerald-700/40 shadow-none bg-gradient-to-br from-slate-900 via-emerald-950 to-slate-900 text-white flex flex-col justify-between min-h-[142px] select-none hero-swap-fade">
                     <div
                         class="absolute -right-8 -bottom-8 w-36 h-36 bg-white/10 rounded-full blur-xl pointer-events-none">
                     </div>
@@ -5435,7 +5435,7 @@
 
                 <!-- Top Hero Banner Card 2: Leaderboard Hero Card (Swapped when on Leaderboard tab) -->
                 <div id="earnLeaderboardHeroCard"
-                    class="hidden relative overflow-hidden rounded-none p-4 sm:p-5 border border-emerald-700/40 shadow-none bg-gradient-to-br from-slate-900 via-emerald-950 to-teal-950 text-white flex flex-col justify-between min-h-[142px] select-none hero-swap-fade">
+                    class="hidden relative overflow-hidden rounded-2xl p-4 sm:p-5 border border-emerald-700/40 shadow-none bg-gradient-to-br from-slate-900 via-emerald-950 to-teal-950 text-white flex flex-col justify-between min-h-[142px] select-none hero-swap-fade">
                     <div
                         class="absolute -right-6 -top-6 w-32 h-32 bg-emerald-400/20 rounded-full blur-2xl pointer-events-none">
                     </div>
@@ -5470,8 +5470,7 @@
                         <div
                             class="flex items-center gap-1.5 bg-black/25 backdrop-blur-md px-2.5 py-1.5 rounded-xl border border-white/20 min-w-0">
                             <span class="text-sm flex-shrink-0">👑</span>
-                            <span class="text-xs font-black text-amber-300 truncate">১ম পুরষ্কার: ১০ কয়েন <span
-                                    class="text-[10px] text-emerald-100 font-semibold">(টপ ১ ইউজার)</span></span>
+                            <span class="text-xs font-black text-amber-300 truncate">১ম পুরষ্কার: ১০ কয়েন</span>
                         </div>
                         <button type="button" onclick="openPointsRulesModal()"
                             class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 text-[11px] font-black shadow-sm flex items-center gap-1.5 cursor-pointer transition-all flex-shrink-0">
@@ -5662,7 +5661,7 @@
         </main>
 
         <nav id="bottomNav"
-            class="flex-shrink-0 grid grid-cols-5 gap-1 bg-slate-100/95 backdrop-blur px-2.5 py-2 rounded-[1.4rem] border border-slate-300 shadow-[0_14px_30px_-10px_rgba(15,23,42,.45)] overflow-visible">
+            class="flex-shrink-0 grid grid-cols-5 gap-1 bg-slate-100/95 backdrop-blur px-2.5 py-2 rounded-[1.4rem] border-[1.5px] border-slate-400 shadow-[0_14px_30px_-10px_rgba(15,23,42,.45)] overflow-visible">
             <button data-navbtn="home" onclick="navGo('home')"
                 class="flex flex-col items-center gap-0.5 py-1.5 rounded-xl transition-all cursor-pointer active:scale-95 text-amber-600">
                 <i data-lucide="home" class="w-5 h-5"></i>
@@ -6993,6 +6992,7 @@
             }
             if (tab === 'earn') {
                 showScreen('screenEarn');
+                if (window.switchEarnSection) window.switchEarnSection('leaderboard');
                 if (window.renderEarnUI) window.renderEarnUI();
                 return;
             }
@@ -16278,7 +16278,7 @@
             const midnightMs = todayMidnight.getTime();
             let hasActiveCooldowns = false;
 
-            box.innerHTML = tgDefaultCardHtml + list.map(t => {
+            box.innerHTML = tgDefaultCardHtml + list.map((t, tIdx) => {
                 const effectiveUid = (auth && auth.currentUser && auth.currentUser.uid) || (window.ppfb && window.ppfb.user && window.ppfb.user.uid) || (window.currentUser && window.currentUser.uid) || '';
                 const compStore = window.getEarnCompletedStore ? window.getEarnCompletedStore(effectiveUid) : (window._earnCompletedMap || {});
                 const compTime = compStore[t.id] || window._earnCompletedMap?.[t.id];
@@ -16328,8 +16328,8 @@
                     <div class="p-4 bg-white rounded-none border ${isDone ? 'border-slate-200 opacity-80' : 'border-slate-200 hover:border-emerald-400'} shadow-[0_6px_18px_-8px_rgba(15,23,42,0.08)] space-y-3 transition-all">
                         <div class="flex items-center justify-between gap-3">
                             <div class="flex items-center gap-3 min-w-0">
-                                <span class="w-10 h-10 rounded-none ${isDL ? 'bg-sky-50 text-indigo-600 border border-indigo-200/70' : 'bg-purple-50 text-purple-600 border border-purple-200/70'} flex items-center justify-center text-base flex-shrink-0">
-                                    ${typeIcon}
+                                <span class="w-10 h-10 rounded-none bg-slate-900 text-white border border-slate-800 flex items-center justify-center font-mono font-black text-sm flex-shrink-0">
+                                    #${tIdx + 1}
                                 </span>
                                 <div class="min-w-0">
                                     <h3 class="text-[13.5px] font-black text-slate-900 truncate leading-tight">${t.title || 'Bonus Task'}</h3>
