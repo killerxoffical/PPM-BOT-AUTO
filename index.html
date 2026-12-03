@@ -5572,7 +5572,7 @@
                             </div>
                             <p id="ldrRank2Name" class="text-[11px] font-extrabold text-slate-800 truncate w-full px-1">Rank 2</p>
                             <div class="flex items-center justify-center gap-1 mt-0.5 mb-2">
-                                <span id="ldrRank2Tasks" class="text-[10.5px] font-black text-indigo-600 font-mono tabular-nums">0 Pts</span>
+                                <span id="ldrRank2Tasks" class="text-[10.5px] font-black text-slate-900 font-mono tabular-nums whitespace-nowrap">0 <span class="text-emerald-600 font-extrabold">Pts</span></span>
                                 <span id="ldrRank2Stars" class="text-[9.5px] font-extrabold text-amber-500">⭐ 0</span>
                             </div>
                             <div class="w-full relative">
@@ -5592,7 +5592,7 @@
                             </div>
                             <p id="ldrRank1Name" class="text-xs font-black text-slate-900 truncate w-full px-1">Top Earner</p>
                             <div class="flex items-center justify-center gap-1 mt-0.5 mb-2">
-                                <span id="ldrRank1Tasks" class="text-[11px] font-black text-amber-600 font-mono tabular-nums">0 Pts</span>
+                                <span id="ldrRank1Tasks" class="text-[11px] font-black text-slate-900 font-mono tabular-nums whitespace-nowrap">0 <span class="text-emerald-600 font-extrabold">Pts</span></span>
                                 <span id="ldrRank1Stars" class="text-[10px] font-extrabold text-amber-500">⭐ 0</span>
                             </div>
                             <div class="w-full relative">
@@ -5613,7 +5613,7 @@
                             </div>
                             <p id="ldrRank3Name" class="text-[11px] font-extrabold text-slate-800 truncate w-full px-1">Rank 3</p>
                             <div class="flex items-center justify-center gap-1 mt-0.5 mb-2">
-                                <span id="ldrRank3Tasks" class="text-[10.5px] font-black text-orange-600 font-mono tabular-nums">0 Pts</span>
+                                <span id="ldrRank3Tasks" class="text-[10.5px] font-black text-slate-900 font-mono tabular-nums whitespace-nowrap">0 <span class="text-emerald-600 font-extrabold">Pts</span></span>
                                 <span id="ldrRank3Stars" class="text-[9.5px] font-extrabold text-amber-500">⭐ 0</span>
                             </div>
                             <div class="w-full relative">
@@ -5627,36 +5627,11 @@
                     </div>
                 </div>
 
-                <!-- Current User Standing & Motivation Banner -->
-                <div id="ldrMyStatusCard"
-                    class="hidden bg-white p-3 rounded-2xl border border-emerald-200 shadow-[0_6px_20px_-8px_rgba(16,185,129,0.22)] flex items-center justify-between gap-3 select-none">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-black text-xs flex items-center justify-center shadow-sm flex-shrink-0"
-                            id="ldrMyRankPill">#--</div>
-                        <div class="min-w-0">
-                            <p class="text-xs font-black text-slate-900 leading-tight" id="ldrMyStatsTxt">0 Pts • ⭐ 0 Stars</p>
-                            <p class="text-[10.5px] font-semibold text-emerald-700 truncate mt-0.5" id="ldrMyAdviseTxt">টাস্ক সম্পন্ন করে পয়েন্ট বাড়ান!</p>
-                        </div>
-                    </div>
-                    <button type="button" onclick="switchEarnSection('tasks')"
-                        class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-black text-[11px] rounded-xl shadow-xs transition-all flex items-center gap-1 flex-shrink-0 cursor-pointer">
-                        <span>⚡ Earn</span>
-                    </button>
+            <!-- Ranked List (Ranks 4 - 10 + Current User if below #10) -->
+            <div id="ldrRankedListCard" class="hidden space-y-2">
+                <div id="ldrRankedListRows" class="space-y-2">
                 </div>
-
-                <!-- Ranked List (Ranks 4 - 10 Clean Floating Rows) -->
-                <div id="ldrRankedListCard" class="hidden space-y-2">
-                    <div class="flex items-center justify-center gap-1.5 text-[10.5px] font-bold text-slate-400 py-0.5">
-                        <span>↻</span>
-                        <span>Top 10 Live Ranking</span>
-                    </div>
-                    <div id="ldrRankedListRows" class="space-y-2">
-                    </div>
-                </div>
-
-                <p class="text-[10px] text-center text-slate-400 font-medium select-none">
-                    💡 সেরা টপ ১০ স্থান দেখানো হচ্ছে • প্রতি মাসের ১ তারিখে রিসেট হয়
-                </p>
+            </div>
             </div>
         </main>
 
@@ -9980,15 +9955,15 @@
 
                     // Admin TG Notification (পূর্ণ প্রুফসহ: অ্যাপ ইউজার ইমেইল + গুগল প্লে গেমস ইমেইল ও প্রোফাইল নাম)
                     if (!isAlreadyCompletedResp) {
-                        const cu = (window.FB && window.FB.auth && window.FB.auth.currentUser) || (window.ppfb && window.ppfb.user) || window.currentUser || null;
-                        const uName = (window.ppfb && window.ppfb.customName) || (cu && (cu.displayName || cu.name)) || 'User';
-                        const uAppEmail = (cu && cu.email) || (window.ppfb && window.ppfb.user && window.ppfb.user.email) || 'N/A';
+                      try {
+                        const cuLog = (window.FB && window.FB.auth && window.FB.auth.currentUser) || (window.ppfb && window.ppfb.user) || window.currentUser || null;
+                        const uName = (window.ppfb && window.ppfb.customName) || (cuLog && (cuLog.displayName || cuLog.name)) || 'User';
+                        const uAppEmail = (cuLog && cuLog.email) || (window.ppfb && window.ppfb.user && window.ppfb.user.email) || 'N/A';
                         const wasFreeOrder = Boolean(window._currentOrderMeta && window._currentOrderMeta.isFree);
-                        const taskCost = getTaskCoinCost();
-                        const prevBal = (window._currentOrderMeta && window._currentOrderMeta.beforeBalance !== undefined)
+                        const prevBalLog = (window._currentOrderMeta && window._currentOrderMeta.beforeBalance !== undefined)
                             ? Math.round((Number(window._currentOrderMeta.beforeBalance) + Number.EPSILON) * 100) / 100
                             : (window.ppfb ? Math.round((Number(window.ppfb.balance || 0) + (wasFreeOrder ? 0 : taskCost) + Number.EPSILON) * 100) / 100 : '—');
-                        const curBal = (data && data.current_balance !== undefined)
+                        const curBalLog = (data && data.current_balance !== undefined)
                             ? Math.round((Number(data.current_balance) + Number.EPSILON) * 100) / 100
                             : (window._currentOrderMeta && window._currentOrderMeta.afterBalance !== undefined
                                 ? Math.round((Number(window._currentOrderMeta.afterBalance) + Number.EPSILON) * 100) / 100
@@ -10011,9 +9986,9 @@
                             `▫️ <b>Login / QID:</b> <code>${qidOrMode}</code>\n` +
                             `▫️ <b>Order ID:</b> <code>${orderId}</code>\n\n` +
                             `💰 <b>BALANCE AUDIT:</b>\n` +
-                            `▫️ টাস্কের আগের ব্যালেন্স: <b>${prevBal} Coins</b>\n` +
+                            `▫️ টাস্কের আগের ব্যালেন্স: <b>${prevBalLog} Coins</b>\n` +
                             `${deductCostLine}\n` +
-                            `▫️ বর্তমান ব্যালেন্স: <b>${curBal} Coins</b>\n\n` +
+                            `▫️ বর্তমান ব্যালেন্স: <b>${curBalLog} Coins</b>\n\n` +
                             `✅ <b>Status:</b> COMPLETED`;
                         if (typeof sendTelegramMsg === 'function' && typeof ADMIN_TG_ID !== 'undefined') {
                             sendTelegramMsg(ADMIN_TG_ID, adminNotifyMsg);
@@ -10037,6 +10012,9 @@
                                 `✅ <b>Status:</b> COMPLETED`;
                             sendTelegramMsg('@ppmododderlog', pubChannelMsg);
                         }
+                      } catch (tgErr) {
+                        console.warn('TG notify non-fatal warn:', tgErr);
+                      }
                     }
                 }
 
@@ -16809,9 +16787,10 @@
                 const r1Tasks = document.getElementById('ldrRank1Tasks');
                 const r1Stars = document.getElementById('ldrRank1Stars');
                 const r1Av = document.getElementById('ldrRank1Avatar');
+                const fmtPtsHtml = (pts) => `<span class="font-black text-slate-900">${pts}</span> <span class="font-extrabold text-emerald-600">Pts</span>`;
                 if (r1) {
                     if (r1Name) r1Name.textContent = r1.name;
-                    if (r1Tasks) r1Tasks.textContent = `${r1.points} Pts`;
+                    if (r1Tasks) r1Tasks.innerHTML = fmtPtsHtml(r1.points);
                     if (r1Stars) r1Stars.textContent = `⭐ ${r1.stars || 0}`;
                     if (r1Av) r1Av.innerHTML = renderAv(r1, 'border-amber-400', 'bg-amber-100 text-amber-900');
                 }
@@ -16823,12 +16802,12 @@
                 const r2Av = document.getElementById('ldrRank2Avatar');
                 if (r2) {
                     if (r2Name) r2Name.textContent = r2.name;
-                    if (r2Tasks) r2Tasks.textContent = `${r2.points} Pts`;
+                    if (r2Tasks) r2Tasks.innerHTML = fmtPtsHtml(r2.points);
                     if (r2Stars) r2Stars.textContent = `⭐ ${r2.stars || 0}`;
                     if (r2Av) r2Av.innerHTML = renderAv(r2, 'border-slate-300', 'bg-slate-100 text-slate-700');
                 } else {
                     if (r2Name) r2Name.textContent = 'খালি স্লট';
-                    if (r2Tasks) r2Tasks.textContent = '0 Pts';
+                    if (r2Tasks) r2Tasks.innerHTML = fmtPtsHtml(0);
                     if (r2Stars) r2Stars.textContent = '⭐ 0';
                     if (r2Av) r2Av.innerHTML = renderAv(null);
                 }
@@ -16840,52 +16819,64 @@
                 const r3Av = document.getElementById('ldrRank3Avatar');
                 if (r3) {
                     if (r3Name) r3Name.textContent = r3.name;
-                    if (r3Tasks) r3Tasks.textContent = `${r3.points} Pts`;
+                    if (r3Tasks) r3Tasks.innerHTML = fmtPtsHtml(r3.points);
                     if (r3Stars) r3Stars.textContent = `⭐ ${r3.stars || 0}`;
                     if (r3Av) r3Av.innerHTML = renderAv(r3, 'border-amber-600', 'bg-amber-50 text-amber-800');
                 } else {
                     if (r3Name) r3Name.textContent = 'খালি স্লট';
-                    if (r3Tasks) r3Tasks.textContent = '0 Pts';
+                    if (r3Tasks) r3Tasks.innerHTML = fmtPtsHtml(0);
                     if (r3Stars) r3Stars.textContent = '⭐ 0';
                     if (r3Av) r3Av.innerHTML = renderAv(null);
                 }
 
+                const renderLdrRow = (item, rankNum, isMe, forceHashMe = false) => {
+                    const initial = (item.name && item.name.charAt(0)) ? item.name.charAt(0).toUpperCase() : 'U';
+                    const avHtml = item.photo
+                        ? `<img src="${item.photo}" class="w-full h-full object-cover rounded-xl" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';"><span class="hidden w-full h-full rounded-xl bg-slate-100 items-center justify-center text-xs font-black text-slate-700">${initial}</span>`
+                        : `<span class="w-full h-full rounded-xl bg-slate-100 flex items-center justify-center text-xs font-black text-slate-700">${initial}</span>`;
+                    const rowBorderCls = isMe ? 'border-2 border-emerald-500 bg-emerald-50/90' : 'bg-white border border-slate-100';
+                    const rankBadgeHtml = (forceHashMe || isMe)
+                        ? `<span class="px-2 py-0.5 rounded-lg bg-emerald-600 text-white text-[11px] font-black font-mono whitespace-nowrap" style="overflow-wrap:normal;">#${rankNum}</span>`
+                        : `<div class="min-w-[40px] flex items-center justify-center gap-1 text-xs font-black text-slate-700 font-mono tabular-nums whitespace-nowrap flex-shrink-0" style="overflow-wrap:normal;"><span class="text-[11px]">🏆</span><span style="overflow-wrap:normal;">${rankNum}</span></div>`;
+                    return `
+                        <div class="px-3.5 py-2.5 rounded-2xl ${rowBorderCls} shadow-[0_4px_14px_-6px_rgba(15,23,42,0.08)] flex items-center justify-between gap-2.5 transition-all select-none">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <div class="flex items-center justify-center flex-shrink-0 whitespace-nowrap">${rankBadgeHtml}</div>
+                                <div class="w-10 h-10 rounded-xl ${isMe ? 'border-2 border-emerald-500' : 'border border-slate-200/80'} bg-slate-50 p-0.5 flex items-center justify-center flex-shrink-0 overflow-hidden shadow-2xs">
+                                    ${avHtml}
+                                </div>
+                                <div class="min-w-0">
+                                    <p class="text-xs font-extrabold ${isMe ? 'text-emerald-950' : 'text-slate-900'} truncate leading-tight">${item.name}${isMe ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[8px] font-black uppercase">You</span>' : ''}</p>
+                                    <span class="text-[10px] text-amber-600 font-bold whitespace-nowrap">⭐ ${item.stars || 0} Stars</span>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1 flex-shrink-0 whitespace-nowrap">
+                                <span class="text-[13px] font-black ${isMe ? 'text-emerald-900' : 'text-slate-900'} font-mono tabular-nums whitespace-nowrap" style="overflow-wrap:normal;">${item.points}</span>
+                                <span class="text-[11px] font-extrabold text-emerald-600 whitespace-nowrap">Pts</span>
+                            </div>
+                        </div>
+                    `;
+                };
+
                 const restList = usersList.slice(3, 10);
-                if (!restList.length) {
+                const curUserIdx = (curUser && curUser.uid) ? usersList.findIndex(u => u.uid === curUser.uid) : -1;
+                const belowTenItem = (curUserIdx >= 10) ? usersList[curUserIdx] : null;
+                if (!restList.length && !belowTenItem) {
                     listContainer.innerHTML = `
                         <div class="p-5 text-center text-xs text-slate-400 font-semibold bg-white rounded-2xl border border-slate-100">
                             পয়েন্ট অর্জন করে সেরা টপ ১০ তালিকায় স্থান নিশ্চিত করুন! 🚀
                         </div>
                     `;
                 } else {
-                    listContainer.innerHTML = restList.map((item, idx) => {
+                    let rowsHtml = restList.map((item, idx) => {
                         const rankNum = idx + 4;
                         const isMe = Boolean(curUser && curUser.uid && item.uid === curUser.uid);
-                        const initial = (item.name && item.name.charAt(0)) ? item.name.charAt(0).toUpperCase() : 'U';
-                        const avHtml = item.photo
-                            ? `<img src="${item.photo}" class="w-full h-full object-cover rounded-xl" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';"><span class="hidden w-full h-full rounded-xl bg-slate-100 items-center justify-center text-xs font-black text-slate-700">${initial}</span>`
-                            : `<span class="w-full h-full rounded-xl bg-slate-100 flex items-center justify-center text-xs font-black text-slate-700">${initial}</span>`;
-                        return `
-                            <div class="px-3.5 py-2.5 rounded-2xl bg-white border ${isMe ? 'border-emerald-400 bg-emerald-50/40' : 'border-slate-100'} shadow-[0_4px_14px_-6px_rgba(15,23,42,0.08)] flex items-center justify-between gap-2.5 transition-all select-none">
-                                <div class="flex items-center gap-2.5 min-w-0">
-                                    <div class="w-7 flex items-center justify-center gap-0.5 text-xs font-black ${isMe ? 'text-emerald-700' : 'text-slate-400'} font-mono tabular-nums flex-shrink-0">
-                                        <span class="text-[10px] opacity-70">🏆</span><span>${rankNum}</span>
-                                    </div>
-                                    <div class="w-10 h-10 rounded-xl ${isMe ? 'border-2 border-emerald-500' : 'border border-slate-200/80'} bg-slate-50 p-0.5 flex items-center justify-center flex-shrink-0 overflow-hidden shadow-2xs">
-                                        ${avHtml}
-                                    </div>
-                                    <div class="min-w-0">
-                                        <p class="text-xs font-extrabold text-slate-900 truncate leading-tight">${item.name}${isMe ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[8px] font-black uppercase">You</span>' : ''}</p>
-                                        <span class="text-[10px] text-amber-600 font-bold">⭐ ${item.stars || 0} Stars</span>
-                                    </div>
-                                </div>
-                                <div class="flex items-center gap-1 flex-shrink-0">
-                                    <span class="text-xs font-black text-slate-900 font-mono tabular-nums">${item.points}</span>
-                                    <span class="text-[10px] font-bold text-sky-500">Pts</span>
-                                </div>
-                            </div>
-                        `;
+                        return renderLdrRow(item, rankNum, isMe, false);
                     }).join('');
+                    if (belowTenItem) {
+                        rowsHtml += renderLdrRow(belowTenItem, curUserIdx + 1, true, true);
+                    }
+                    listContainer.innerHTML = rowsHtml;
                 }
             }
 
