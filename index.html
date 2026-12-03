@@ -1063,7 +1063,7 @@
             padding: 0;
             border-radius: 0.5rem;
             background: #ffffff;
-            border: 1px solid #cbd5e1;
+            border: 1.5px solid #64748b !important;
             text-align: left;
             cursor: pointer;
             overflow: hidden;
@@ -5661,7 +5661,7 @@
         </main>
 
         <nav id="bottomNav"
-            class="flex-shrink-0 grid grid-cols-5 gap-1 bg-slate-100/95 backdrop-blur px-2.5 py-2 rounded-[1.4rem] border-[1.5px] border-slate-400 shadow-[0_14px_30px_-10px_rgba(15,23,42,.45)] overflow-visible">
+            class="flex-shrink-0 grid grid-cols-5 gap-1 bg-slate-100/95 backdrop-blur px-2.5 py-2 rounded-[1.4rem] border-2 border-slate-500 shadow-[0_14px_30px_-10px_rgba(15,23,42,.45)] overflow-visible">
             <button data-navbtn="home" onclick="navGo('home')"
                 class="flex flex-col items-center gap-0.5 py-1.5 rounded-xl transition-all cursor-pointer active:scale-95 text-amber-600">
                 <i data-lucide="home" class="w-5 h-5"></i>
@@ -16325,18 +16325,18 @@
                 }
 
                 return `
-                    <div class="p-4 bg-white rounded-none border ${isDone ? 'border-slate-200 opacity-80' : 'border-slate-200 hover:border-emerald-400'} shadow-[0_6px_18px_-8px_rgba(15,23,42,0.08)] space-y-3 transition-all">
+                    <div class="p-4 bg-white rounded-2xl border ${isDone ? 'border-slate-300/80 opacity-80' : 'border-slate-300 hover:border-emerald-500'} shadow-[0_4px_14px_-6px_rgba(15,23,42,0.08)] space-y-3 transition-all">
                         <div class="flex items-center justify-between gap-3">
                             <div class="flex items-center gap-3 min-w-0">
-                                <span class="w-10 h-10 rounded-none bg-slate-900 text-white border border-slate-800 flex items-center justify-center font-mono font-black text-sm flex-shrink-0">
+                                <span class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-50 to-teal-100 text-emerald-800 border border-emerald-300/90 flex items-center justify-center font-mono font-black text-xs flex-shrink-0 shadow-2xs">
                                     #${tIdx + 1}
                                 </span>
                                 <div class="min-w-0">
                                     <h3 class="text-[13.5px] font-black text-slate-900 truncate leading-tight">${t.title || 'Bonus Task'}</h3>
-                                    <p class="text-[11px] font-bold text-slate-500 mt-1">⏱️ ${duration} সেকেন্ড অপেক্ষা করুন</p>
+                                    <p class="text-[11px] font-bold text-slate-500 mt-0.5">⏱️ ${duration} সেকেন্ড অপেক্ষা করুন</p>
                                 </div>
                             </div>
-                            <div class="flex-shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-none bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono font-black text-xs">
+                            <div class="flex-shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-300/80 text-emerald-700 font-mono font-black text-xs">
                                 <span>+${reward}</span>
                                 <img src="PPCOIN.png" class="w-4 h-4 object-contain">
                             </div>
