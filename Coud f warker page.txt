@@ -92,29 +92,46 @@ function getDhakaMonthKey() {
 }
 
 async function addMonthlyPointsD1(db, uid, deltaPts, meta = {}) {
-  const cleanUid = String(uid || "").trim();
-  const addPts = Math.round(((Number(deltaPts) || 0) + Number.EPSILON) * 10) / 10;
-  if (!cleanUid || addPts <= 0) return { ok: false, monthlyPoints: 0, monthKey: getDhakaMonthKey() };
+  const rawUid = String(uid || "").trim();
+  const addPts = Math.max(0, Math.round(((Number(deltaPts) || 0) + Number.EPSILON) * 10) / 10);
+  const minPts = Math.min(1000, Math.max(0, Math.round(((Number(meta && meta.minPoints) || 0) + Number.EPSILON) * 10) / 10));
+  if (!rawUid || (addPts <= 0 && minPts <= 0)) return { ok: false, monthlyPoints: 0, monthKey: getDhakaMonthKey() };
   const monthKey = getDhakaMonthKey();
   const now = Date.now();
   try {
-    const existing = await db.prepare(`SELECT monthlyPoints, monthlyPointsMonth, name, email, avatar FROM user_wallets WHERE uid = ? LIMIT 1`).bind(cleanUid).first();
+    let targetUid = rawUid;
+    let existing = await db.prepare(`SELECT uid, monthlyPoints, monthlyPointsMonth, name, email, avatar FROM user_wallets WHERE uid = ? LIMIT 1`).bind(targetUid).first();
+    const cleanEmail = String((meta && meta.email) || "").trim().toLowerCase();
+    if (!existing && targetUid.startsWith("sso_") && cleanEmail && cleanEmail.includes("@")) {
+      const byEmail = await db.prepare(`
+        SELECT uid, monthlyPoints, monthlyPointsMonth, name, email, avatar
+        FROM user_wallets
+        WHERE LOWER(email) = LOWER(?) AND COALESCE(banned, 0) = 0
+        ORDER BY (CASE WHEN uid LIKE 'sso_%' THEN 1 ELSE 0 END) ASC, COALESCE(balance, 0) DESC, updatedAt DESC
+        LIMIT 1
+      `).bind(cleanEmail).first().catch(() => null);
+      if (byEmail && byEmail.uid) {
+        existing = byEmail;
+        targetUid = byEmail.uid;
+      }
+    }
     const curPts = (existing && existing.monthlyPointsMonth === monthKey) ? (Number(existing.monthlyPoints) || 0) : 0;
-    const newPts = Math.round((curPts + addPts + Number.EPSILON) * 10) / 10;
+    const sumPts = Math.round((curPts + addPts + Number.EPSILON) * 10) / 10;
+    const newPts = Math.max(sumPts, minPts);
     if (!existing) {
       await db.prepare(`
         INSERT INTO user_wallets (uid, name, email, avatar, balance, realBalance, bonusBalance, monthlyPoints, monthlyPointsMonth, updatedAt, createdAt)
         VALUES (?, ?, ?, ?, 0, 0, 0, ?, ?, ?, ?)
         ON CONFLICT(uid) DO UPDATE SET
-          monthlyPoints = CASE WHEN user_wallets.monthlyPointsMonth = excluded.monthlyPointsMonth THEN ROUND(COALESCE(user_wallets.monthlyPoints, 0) + ?, 1) ELSE excluded.monthlyPoints END,
+          monthlyPoints = MAX(CASE WHEN user_wallets.monthlyPointsMonth = excluded.monthlyPointsMonth THEN ROUND(COALESCE(user_wallets.monthlyPoints, 0) + ?, 1) ELSE excluded.monthlyPoints END, ?),
           monthlyPointsMonth = excluded.monthlyPointsMonth,
           name = COALESCE(NULLIF(excluded.name, 'User'), user_wallets.name),
           email = COALESCE(NULLIF(excluded.email, ''), user_wallets.email),
           avatar = COALESCE(NULLIF(excluded.avatar, ''), user_wallets.avatar),
           updatedAt = excluded.updatedAt
       `).bind(
-        cleanUid, meta.name || "User", meta.email || "", meta.avatar || "",
-        newPts, monthKey, now, now, addPts
+        targetUid, meta.name || "User", meta.email || "", meta.avatar || "",
+        newPts, monthKey, now, now, addPts, minPts
       ).run();
     } else {
       await db.prepare(`
@@ -131,10 +148,12 @@ async function addMonthlyPointsD1(db, uid, deltaPts, meta = {}) {
         (meta.name && meta.name !== "User") ? meta.name : "",
         meta.email || "",
         meta.avatar || "",
-        now, cleanUid
+        now, targetUid
       ).run();
     }
-    return { ok: true, monthlyPoints: newPts, monthKey };
+    _leaderboardCache = null;
+    _leaderboardCacheAt = 0;
+    return { ok: true, uid: targetUid, monthlyPoints: newPts, monthKey };
   } catch (e) {
     return { ok: false, monthlyPoints: 0, monthKey, error: e.message };
   }
@@ -1383,6 +1402,11 @@ export default {
                 updatedAt = ?
             WHERE uid = ?
           `).bind(addCoins, addCoins, newPlayPoints, newPendingPoints, newStars, now, uid).run();
+        }
+
+        if (body.loyaltyStars !== undefined || body.resetLoyaltyStars || loyaltyStarsInc) {
+          _leaderboardCache = null;
+          _leaderboardCacheAt = 0;
         }
 
         const updatedW = await env.DB.prepare(`SELECT balance FROM user_wallets WHERE uid = ?`).bind(uid).first();
@@ -3914,38 +3938,45 @@ export default {
       if (path === "/api/leaderboard/add-points" && request.method === "POST") {
         const body = await request.json().catch(() => ({}));
         const uid = String(body.uid || "").trim();
-        const pts = Math.round(((Number(body.points) || 0) + Number.EPSILON) * 10) / 10;
-        if (!uid || pts <= 0 || pts > 1000) {
+        const pts = Math.max(0, Math.round(((Number(body.points) || 0) + Number.EPSILON) * 10) / 10);
+        const minPts = Math.max(0, Math.round(((Number(body.minPoints) || 0) + Number.EPSILON) * 10) / 10);
+        if (!uid || (pts <= 0 && minPts <= 0) || pts > 1000 || minPts > 1000) {
           return json({ ok: false, error: "Invalid uid or points" }, 400);
         }
         const resPts = await addMonthlyPointsD1(env.DB, uid, pts, {
+          minPoints: minPts,
           name: body.name || "",
           email: body.email || "",
           avatar: body.avatar || ""
         });
         _leaderboardCache = null;
+        _leaderboardCacheAt = 0;
         return json(resPts);
       }
 
       if (path === "/api/leaderboard" && request.method === "GET") {
         const monthKey = (url.searchParams.get("month") || "").trim() || getDhakaMonthKey();
         const reqUid = (url.searchParams.get("uid") || "").trim();
+        const reqEmail = (url.searchParams.get("email") || "").trim().toLowerCase();
+        const forceFresh = url.searchParams.get("force") === "1";
         const nowLb = Date.now();
-        let results = (_leaderboardCache && _leaderboardCacheMonth === monthKey && (nowLb - _leaderboardCacheAt) < 30000)
+        let results = (!forceFresh && _leaderboardCache && _leaderboardCacheMonth === monthKey && (nowLb - _leaderboardCacheAt) < 8000)
           ? _leaderboardCache.leaderboard
           : null;
         if (!results) {
           const qRes = await env.DB.prepare(`
             SELECT uid, name, email, avatar,
-                   ROUND(COALESCE(monthlyPoints, 0), 1) as points,
+                   CASE WHEN monthlyPointsMonth = ? THEN ROUND(COALESCE(monthlyPoints, 0), 1) ELSE 0 END as points,
                    COALESCE(loyaltyStars, 0) as stars,
                    monthlyPointsMonth
             FROM user_wallets
             WHERE ((monthlyPointsMonth = ? AND COALESCE(monthlyPoints, 0) > 0) OR COALESCE(loyaltyStars, 0) > 0)
               AND COALESCE(banned, 0) = 0
-            ORDER BY monthlyPoints DESC, loyaltyStars DESC, updatedAt ASC
-            LIMIT 50
-          `).bind(monthKey).all();
+            ORDER BY (CASE WHEN monthlyPointsMonth = ? THEN ROUND(COALESCE(monthlyPoints, 0), 1) ELSE 0 END) DESC,
+                     COALESCE(loyaltyStars, 0) DESC,
+                     updatedAt ASC
+            LIMIT 100
+          `).bind(monthKey, monthKey, monthKey).all();
           results = (qRes && qRes.results) ? qRes.results : [];
           _leaderboardCache = { leaderboard: results };
           _leaderboardCacheAt = nowLb;
@@ -3954,16 +3985,58 @@ export default {
 
         let myPts = 0;
         let myStars = 0;
-        if (reqUid) {
-          const me = await env.DB.prepare(`SELECT ROUND(COALESCE(monthlyPoints, 0), 1) as points, COALESCE(loyaltyStars, 0) as stars, monthlyPointsMonth FROM user_wallets WHERE uid = ? LIMIT 1`).bind(reqUid).first();
-          if (me) {
-            if (me.monthlyPointsMonth === monthKey) {
-              myPts = Number(me.points) || 0;
-            }
+        let myRank = 0;
+        let myRow = null;
+        if (reqUid || (reqEmail && reqEmail.includes("@"))) {
+          let me = reqUid
+            ? await env.DB.prepare(`SELECT uid, name, email, avatar, ROUND(COALESCE(monthlyPoints, 0), 1) as rawPoints, COALESCE(loyaltyStars, 0) as stars, monthlyPointsMonth, COALESCE(updatedAt, 0) as updatedAt, COALESCE(banned, 0) as banned FROM user_wallets WHERE uid = ? LIMIT 1`).bind(reqUid).first()
+            : null;
+          if (!me && reqEmail && reqEmail.includes("@")) {
+            me = await env.DB.prepare(`SELECT uid, name, email, avatar, ROUND(COALESCE(monthlyPoints, 0), 1) as rawPoints, COALESCE(loyaltyStars, 0) as stars, monthlyPointsMonth, COALESCE(updatedAt, 0) as updatedAt, COALESCE(banned, 0) as banned FROM user_wallets WHERE LOWER(email) = LOWER(?) AND COALESCE(banned, 0) = 0 ORDER BY (CASE WHEN uid LIKE 'sso_%' THEN 1 ELSE 0 END) ASC, COALESCE(monthlyPoints, 0) DESC LIMIT 1`).bind(reqEmail).first().catch(() => null);
+          }
+          if (me && Number(me.banned || 0) === 0) {
+            myPts = (me.monthlyPointsMonth === monthKey) ? (Number(me.rawPoints) || 0) : 0;
             myStars = Number(me.stars) || 0;
+            if (myPts > 0 || myStars > 0) {
+              const listIdx = results.findIndex(r => r.uid === me.uid);
+              if (listIdx !== -1) {
+                myRank = listIdx + 1;
+              } else {
+                const cntRow = await env.DB.prepare(`
+                  SELECT COUNT(*) as ahead
+                  FROM user_wallets
+                  WHERE ((monthlyPointsMonth = ? AND COALESCE(monthlyPoints, 0) > 0) OR COALESCE(loyaltyStars, 0) > 0)
+                    AND COALESCE(banned, 0) = 0
+                    AND (
+                      (CASE WHEN monthlyPointsMonth = ? THEN ROUND(COALESCE(monthlyPoints, 0), 1) ELSE 0 END) > ?
+                      OR ((CASE WHEN monthlyPointsMonth = ? THEN ROUND(COALESCE(monthlyPoints, 0), 1) ELSE 0 END) = ? AND COALESCE(loyaltyStars, 0) > ?)
+                      OR ((CASE WHEN monthlyPointsMonth = ? THEN ROUND(COALESCE(monthlyPoints, 0), 1) ELSE 0 END) = ? AND COALESCE(loyaltyStars, 0) = ? AND COALESCE(updatedAt, 0) < ?)
+                    )
+                `).bind(
+                  monthKey, monthKey, myPts, monthKey, myPts, myStars, monthKey, myPts, myStars, Number(me.updatedAt || 0)
+                ).first().catch(() => null);
+                myRank = (cntRow ? Number(cntRow.ahead || 0) : 0) + 1;
+              }
+              myRow = {
+                uid: me.uid,
+                name: me.name || "User",
+                email: me.email || "",
+                avatar: me.avatar || "",
+                points: myPts,
+                stars: myStars,
+                monthlyPointsMonth: monthKey
+              };
+            }
           }
         }
-        return json({ ok: true, monthKey, leaderboard: results || [], myPoints: myPts, myStars });
+        return new Response(JSON.stringify({ ok: true, monthKey, leaderboard: results || [], myPoints: myPts, myStars, myRank, myRow }), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+            ...CORS_HEADERS,
+          },
+        });
       }
 
       // 8j. Admin-Only Selective / Full History Cleanup & Free D1 Storage

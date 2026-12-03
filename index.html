@@ -13062,10 +13062,11 @@
             }
         };
 
-        window.syncMonthlyPointsD1 = async function (uid, deltaPts, reason = '') {
+        window.syncMonthlyPointsD1 = async function (uid, deltaPts, reason = '', minPts = 0) {
             const cleanUid = String(uid || '').trim();
-            const pts = Math.round(((Number(deltaPts) || 0) + Number.EPSILON) * 10) / 10;
-            if (!cleanUid || pts <= 0) return null;
+            const pts = Math.max(0, Math.round(((Number(deltaPts) || 0) + Number.EPSILON) * 10) / 10);
+            const floorPts = Math.max(0, Math.round(((Number(minPts) || 0) + Number.EPSILON) * 10) / 10);
+            if (!cleanUid || (pts <= 0 && floorPts <= 0)) return null;
             try {
                 const curUser = (window.FB && window.FB.auth && window.FB.auth.currentUser) || (window.ppfb && window.ppfb.user) || window.currentUser || null;
                 const activeApi = (typeof CF_API !== 'undefined' ? CF_API : (window.CF_API || 'https://ppmod-api.tredarskvt.workers.dev'));
@@ -13075,6 +13076,7 @@
                     body: JSON.stringify({
                         uid: cleanUid,
                         points: pts,
+                        minPoints: floorPts,
                         reason: reason,
                         name: (window.ppfb && window.ppfb.customName) || (curUser && curUser.displayName) || 'User',
                         email: (curUser && curUser.email) || '',
@@ -16700,7 +16702,7 @@
         }
         window.checkMonthlyLeaderboardRollover = checkMonthlyLeaderboardRollover;
 
-        // Monthly Top Earning Leaderboard Render Engine (100% Real Firestore Data, 0% Fake)
+        // Monthly Top Earning Leaderboard Render Engine (100% Authoritative D1 Master List Across All Devices)
         window.renderEarnLeaderboard = async () => {
             const listContainer = document.getElementById('ldrRankedListRows');
             const emptyBox = document.getElementById('ldrEmptyState');
@@ -16722,7 +16724,11 @@
             curMonthStart.setHours(0, 0, 0, 0);
             const curMonthStartMs = curMonthStart.getTime();
 
-            const curUser = auth?.currentUser;
+            const curUser = (window.getActiveAppUser ? window.getActiveAppUser() : null)
+                || (auth && auth.currentUser)
+                || (window.ppfb && window.ppfb.user)
+                || window.currentUser
+                || null;
 
             // Update month badge in Bengali
             const monthBadge = document.getElementById('ldrCurrentMonthBadge');
@@ -16733,16 +16739,55 @@
 
             let usersList = [];
             const userPtsMap = new Map();
+            let d1Ldr = null;
 
-            // ১. Cloudflare D1 মাস্টার লিডারবোর্ড লোড (SSO + Firebase + Deposit + Quest + Task + Daily + TG সব রিয়েল পয়েন্ট!)
+            // ১. Cloudflare D1 মাস্টার লিডারবোর্ড লোড (সব মোবাইল ও ওয়েব ডিভাইসে একই গ্লোবাল লিস্ট)
+            const activeApi = (typeof CF_API !== 'undefined' ? CF_API : (window.CF_API || 'https://ppmod-api.tredarskvt.workers.dev'));
+            const uidParam = (curUser && curUser.uid) ? `&uid=${encodeURIComponent(curUser.uid)}` : '';
+            const emailParam = (curUser && curUser.email) ? `&email=${encodeURIComponent(curUser.email)}` : '';
+            const fetchD1Leaderboard = async (force = false) => {
+                const fParam = force ? '&force=1' : '';
+                return await fetch(`${activeApi}/api/leaderboard?month=${encodeURIComponent(curMonthKey)}${uidParam}${emailParam}${fParam}&_t=${Date.now()}`, {
+                    cache: 'no-store'
+                }).then(r => r.json()).catch(() => null);
+            };
+
             try {
-                const activeApi = (typeof CF_API !== 'undefined' ? CF_API : (window.CF_API || 'https://ppmod-api.tredarskvt.workers.dev'));
-                const curUserObj = (auth && auth.currentUser) || (window.ppfb && window.ppfb.user) || window.currentUser;
-                const uidParam = (curUserObj && curUserObj.uid) ? `&uid=${encodeURIComponent(curUserObj.uid)}` : '';
-                const d1Ldr = await fetch(`${activeApi}/api/leaderboard?month=${encodeURIComponent(curMonthKey)}${uidParam}`).then(r => r.json()).catch(() => null);
+                d1Ldr = await fetchD1Leaderboard(false);
+
+                // ২. শুধু নিজের লোকাল/Firestore পূর্বের পয়েন্ট D1-এ মিসিং থাকলে অটো সিঙ্ক করে D1 রিফ্রেশ
+                if (curUser && curUser.uid) {
+                    let bestMyPts = window.getLocalMonthlyPoints ? window.getLocalMonthlyPoints(curUser.uid) : 0;
+                    try {
+                        if (window.FB && window.FB.db && window.FB.getDoc && window.FB.doc) {
+                            const mySnap = await window.FB.getDoc(window.FB.doc(window.FB.db, 'users', curUser.uid));
+                            if (mySnap && mySnap.exists()) {
+                                const md = mySnap.data() || {};
+                                const mKey = md.monthlyPointsMonth || md.monthlyTasksMonth;
+                                if (mKey === curMonthKey) {
+                                    const fsPts = (md.monthlyPoints !== undefined)
+                                        ? (Number(md.monthlyPoints) || 0)
+                                        : ((Number(md.monthlyTasksCount) || 0) * 0.5);
+                                    bestMyPts = Math.max(bestMyPts, Math.round((fsPts + Number.EPSILON) * 10) / 10);
+                                }
+                            }
+                        }
+                    } catch (fsMeErr) { }
+
+                    const serverMyPts = (d1Ldr && d1Ldr.ok) ? (Number(d1Ldr.myPoints) || 0) : 0;
+                    const recKey = `${curUser.uid}_${curMonthKey}_${bestMyPts}`;
+                    if (bestMyPts > serverMyPts && window._ldrReconciledKey !== recKey && typeof window.syncMonthlyPointsD1 === 'function') {
+                        window._ldrReconciledKey = recKey;
+                        await window.syncMonthlyPointsD1(curUser.uid, 0, 'leaderboard_reconcile', bestMyPts);
+                        const refreshed = await fetchD1Leaderboard(true);
+                        if (refreshed && refreshed.ok) d1Ldr = refreshed;
+                    }
+                }
+
                 if (d1Ldr && d1Ldr.ok && Array.isArray(d1Ldr.leaderboard)) {
                     d1Ldr.leaderboard.forEach(row => {
-                        const pts = Math.round(((Number(row.points) || 0) + Number.EPSILON) * 10) / 10;
+                        const rawPts = Math.round(((Number(row.points) || 0) + Number.EPSILON) * 10) / 10;
+                        const pts = (!row.monthlyPointsMonth || row.monthlyPointsMonth === curMonthKey) ? rawPts : 0;
                         const stars = Number(row.stars) || 0;
                         if (row.uid && (pts > 0 || stars > 0)) {
                             userPtsMap.set(row.uid, {
@@ -16760,64 +16805,18 @@
                 console.warn('D1 leaderboard fetch warn:', d1Err);
             }
 
-            // ২. Firestore মার্জ (পুরোনো সেশন পয়েন্ট মিস না হয়, প্রতি ইউজারের সর্বোচ্চ পয়েন্ট রাখা)
-            try {
-                const q = _q(_col(db, 'users'), _limit(100));
-                const snap = await _getDocs(q);
-                snap.forEach(docSnap => {
-                    const d = docSnap.data();
-                    const mKey = d.monthlyPointsMonth || d.monthlyTasksMonth;
-                    let points = 0;
-                    if (mKey === curMonthKey) {
-                        if (d.monthlyPoints !== undefined) {
-                            points = Number(d.monthlyPoints) || 0;
-                        } else {
-                            points = (Number(d.monthlyTasksCount) || 0) * 0.5;
-                        }
-                    }
+            const effectiveMyUid = (d1Ldr && d1Ldr.myRow && d1Ldr.myRow.uid) || (curUser && curUser.uid) || '';
+            const externalMyRow = (d1Ldr && d1Ldr.myRow && d1Ldr.myRow.uid) ? {
+                uid: d1Ldr.myRow.uid,
+                name: d1Ldr.myRow.name && d1Ldr.myRow.name !== 'User' ? d1Ldr.myRow.name : (d1Ldr.myRow.email ? d1Ldr.myRow.email.split('@')[0] : 'Earner'),
+                photo: d1Ldr.myRow.avatar || '',
+                points: Math.round(((Number(d1Ldr.myRow.points) || 0) + Number.EPSILON) * 10) / 10,
+                stars: Number(d1Ldr.myRow.stars) || 0,
+                bonusEarned: 0
+            } : null;
+            const externalMyRank = (d1Ldr && Number(d1Ldr.myRank)) || 0;
 
-                    if (d.completedEarnTasks && typeof d.completedEarnTasks === 'object') {
-                        let recentCount = 0;
-                        Object.values(d.completedEarnTasks).forEach(ts => {
-                            if (typeof ts === 'number' && ts >= curMonthStartMs) {
-                                recentCount++;
-                            }
-                        });
-                        const recentPoints = Math.round((recentCount * 0.5 + Number.EPSILON) * 10) / 10;
-                        if (recentPoints > points) {
-                            points = recentPoints;
-                        }
-                    }
-
-                    points = Math.round((points + Number.EPSILON) * 10) / 10;
-                    const fsStars = Number(d.loyaltyStars || 0);
-
-                    if (points > 0 || fsStars > 0) {
-                        const prev = userPtsMap.get(docSnap.id);
-                        const name = d.name || d.displayName || (prev && prev.name) || (d.email ? d.email.split('@')[0] : 'Earner');
-                        const photo = d.photoURL || d.avatar || (prev && prev.photo) || '';
-                        userPtsMap.set(docSnap.id, {
-                            uid: docSnap.id,
-                            name: name,
-                            photo: photo,
-                            points: prev ? Math.max(prev.points, points) : points,
-                            stars: prev ? Math.max(prev.stars || 0, fsStars) : fsStars,
-                            bonusEarned: Number(d.bonusBalance || 0)
-                        });
-                    }
-                });
-            } catch (e) {
-                console.warn('Leaderboard fetch warn:', e);
-            }
             usersList = Array.from(userPtsMap.values());
-
-            if (curUser && curUser.uid) {
-                const localMyStars = Number((window.ppfb && window.ppfb.loyaltyStars) || 0);
-                const myIdx = usersList.findIndex(x => x.uid === curUser.uid);
-                if (myIdx !== -1) {
-                    usersList[myIdx].stars = Math.max(usersList[myIdx].stars || 0, localMyStars);
-                }
-            }
             usersList.sort((a, b) => (b.points - a.points) || ((b.stars || 0) - (a.stars || 0)));
 
             // Handle Empty State (NO fake data - 100% genuine real data)
@@ -16921,8 +16920,10 @@
                 };
 
                 const restList = usersList.slice(3, 10);
-                const curUserIdx = (curUser && curUser.uid) ? usersList.findIndex(u => u.uid === curUser.uid) : -1;
-                const belowTenItem = (curUserIdx >= 10) ? usersList[curUserIdx] : null;
+                const curUserIdx = effectiveMyUid ? usersList.findIndex(u => u.uid === effectiveMyUid) : -1;
+                const belowTenItem = (curUserIdx >= 10)
+                    ? { item: usersList[curUserIdx], rank: curUserIdx + 1 }
+                    : ((curUserIdx === -1 && externalMyRow && externalMyRank > 10) ? { item: externalMyRow, rank: externalMyRank } : null);
                 if (!restList.length && !belowTenItem) {
                     listContainer.innerHTML = `
                         <div class="p-5 text-center text-xs text-slate-400 font-semibold bg-white rounded-2xl border border-slate-100">
@@ -16932,11 +16933,11 @@
                 } else {
                     let rowsHtml = restList.map((item, idx) => {
                         const rankNum = idx + 4;
-                        const isMe = Boolean(curUser && curUser.uid && item.uid === curUser.uid);
+                        const isMe = Boolean(effectiveMyUid && item.uid === effectiveMyUid);
                         return renderLdrRow(item, rankNum, isMe, false);
                     }).join('');
                     if (belowTenItem) {
-                        rowsHtml += renderLdrRow(belowTenItem, curUserIdx + 1, true, true);
+                        rowsHtml += renderLdrRow(belowTenItem.item, belowTenItem.rank, true, true);
                     }
                     listContainer.innerHTML = rowsHtml;
                 }
@@ -16947,15 +16948,15 @@
             const topPointsBadge = document.getElementById('ldrTopUserPointsBadge');
 
             if (curUser) {
-                const userIndex = usersList.findIndex(u => u.uid === curUser.uid);
+                const userIndex = effectiveMyUid ? usersList.findIndex(u => u.uid === effectiveMyUid) : -1;
                 const myRankPill = document.getElementById('ldrMyRankPill');
                 const myStatsTxt = document.getElementById('ldrMyStatsTxt');
                 const myAdviseTxt = document.getElementById('ldrMyAdviseTxt');
 
-                if (userIndex !== -1) {
-                    const myRank = userIndex + 1;
-                    const myPoints = usersList[userIndex].points;
-                    const myStars = usersList[userIndex].stars || 0;
+                if (userIndex !== -1 || (externalMyRow && externalMyRank > 0)) {
+                    const myRank = userIndex !== -1 ? (userIndex + 1) : externalMyRank;
+                    const myPoints = userIndex !== -1 ? usersList[userIndex].points : externalMyRow.points;
+                    const myStars = userIndex !== -1 ? (usersList[userIndex].stars || 0) : (externalMyRow.stars || 0);
                     if (topRankBadge) topRankBadge.textContent = `#${myRank}`;
                     if (topPointsBadge) topPointsBadge.textContent = myPoints;
                     if (myRankPill) myRankPill.textContent = `#${myRank}`;
@@ -16963,7 +16964,7 @@
                     if (myAdviseTxt) {
                         if (myRank === 1) {
                             myAdviseTxt.textContent = '🎉 আপনি বর্তমানে শীর্ষ #১ স্থানে আছেন!';
-                        } else if (myRank <= 10) {
+                        } else if (myRank <= 10 && usersList[0]) {
                             const topPoints = usersList[0].points;
                             const needed = Math.max(0.1, (topPoints - myPoints + 0.5)).toFixed(1);
                             myAdviseTxt.textContent = `🔥 শীর্ষ #১ হতে আর মাত্র ${needed} Pts!`;
@@ -16974,12 +16975,7 @@
                         }
                     }
                 } else {
-                    let myPoints = 0;
-                    if (window._earnCompletedMap && typeof window._earnCompletedMap === 'object') {
-                        Object.values(window._earnCompletedMap).forEach(ts => {
-                            if (typeof ts === 'number' && ts >= curMonthStartMs) myPoints += 1;
-                        });
-                    }
+                    const myPoints = (d1Ldr && Number(d1Ldr.myPoints)) || 0;
                     if (topRankBadge) topRankBadge.textContent = '#--';
                     if (topPointsBadge) topPointsBadge.textContent = myPoints;
                     if (myRankPill) myRankPill.textContent = '#--';
