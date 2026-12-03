@@ -2048,7 +2048,7 @@ export default {
             // Personal Push Notification -> সরাসরি ইউজারের PP QUEST অ্যাপের নোটিফিকেশন বারে!
             await enqueueUserPush(
               env.DB,
-              pendingDep.uid,
+              `pp_quest:${pendingDep.uid}`,
               `ডিপোজিট সফল! +${coinsToAdd} PP Coins`,
               `আপনার ৳${amount} (${method}) ডিপোজিট অটো অ্যাপ্রুভ হয়ে ওয়ালেটে +${coinsToAdd} কয়েন যোগ হয়েছে। নতুন ব্যালেন্স: ${newBal} কয়েন।`
             );
@@ -2264,7 +2264,7 @@ export default {
         // Personal Push Notification -> সরাসরি ইউজারের PP QUEST অ্যাপে!
         await enqueueUserPush(
           env.DB,
-          targetUid,
+          `pp_quest:${targetUid}`,
           `ডিপোজিট সফল! +${coinsToAdd} PP Coins`,
           `আপনার ৳${realSmsAmt} (${payMethod}) ডিপোজিট অটো অ্যাপ্রুভ হয়েছে। নতুন ব্যালেন্স: ${finalBal} কয়েন।`
         );
@@ -2996,7 +2996,7 @@ export default {
           resolvedEmailFromTok = ex.email || "";
         }
 
-        const existingOrd = await env.DB.prepare("SELECT status, uid, orderToken, androidId, gamerName, accEmail FROM orders WHERE id = ?").bind(orderId).first();
+        const existingOrd = await env.DB.prepare("SELECT status, uid, game, orderToken, androidId, gamerName, accEmail FROM orders WHERE id = ?").bind(orderId).first();
         const isForceAdminRefund = (status === "refunded" && body.forceRefund === true);
         if (!isForceAdminRefund && (status === "completed" || status === "refunded" || status === "rejected") && existingOrd && existingOrd.status === "completed") {
           // Even if already completed, backfill permanent orderToken / androidId / gamerName if missing!
@@ -3073,18 +3073,18 @@ export default {
           const prevSt = String((existingOrd && existingOrd.status) || "").toLowerCase();
           const nextSt = String(status).toLowerCase();
           if (targetPushUid && prevSt !== nextSt) {
-            const gLabel = body.game || "Game Quest";
+            const gLabel = body.game || (existingOrd && existingOrd.game) || "Game Quest";
             if (nextSt === "completed") {
               await enqueueUserPush(
                 env.DB,
-                targetPushUid,
+                `pp_quest:${targetPushUid}`,
                 `কোয়েস্ট সম্পন্ন হয়েছে!`,
                 `আপনার ${gLabel} (${orderId}) টাস্ক সফলভাবে কমপ্লিট হয়েছে। Google Play Store চেক করুন।`
               );
             } else if (nextSt === "refunded" || nextSt === "rejected") {
               await enqueueUserPush(
                 env.DB,
-                targetPushUid,
+                `pp_quest:${targetPushUid}`,
                 `অর্ডার রিফান্ড হয়েছে`,
                 `আপনার ${gLabel} (${orderId}) অর্ডারটি রিফান্ড হয়ে কয়েন ওয়ালেটে ফেরত এসেছে।`
               );
@@ -3318,7 +3318,7 @@ export default {
         if (depRow && depRow.uid) {
           await enqueueUserPush(
             env.DB,
-            depRow.uid,
+            `pp_quest:${depRow.uid}`,
             `ডিপোজিট বাতিল হয়েছে`,
             `আপনার ৳${depRow.amount || 0} (${depRow.method || 'bKash'}) ডিপোজিট বাতিল হয়েছে। কারণ: ${rejectMsg}`
           );
@@ -3425,7 +3425,7 @@ export default {
         // Personal Push Notification -> সরাসরি ইউজারের PP QUEST অ্যাপে!
         await enqueueUserPush(
           env.DB,
-          targetUid,
+          `pp_quest:${targetUid}`,
           `ডিপোজিট অ্যাপ্রুভ হয়েছে! +${addCoins} PP Coins`,
           `আপনার ৳${amt} (${method || 'bKash'}) ডিপোজিট অ্যাপ্রুভ হয়েছে। নতুন ব্যালেন্স: ${newCoins} কয়েন।`
         );
