@@ -8006,6 +8006,13 @@
                 toast('অনুগ্রহ করে অপেক্ষা করুন, আগের রিকোয়েস্টটি প্রসেস হচ্ছে...');
                 return;
             }
+            const _depNow = Date.now();
+            if (window._lastDepositAttemptAt && (_depNow - window._lastDepositAttemptAt) < 10000) {
+                const _wSec = Math.ceil((10000 - (_depNow - window._lastDepositAttemptAt)) / 1000);
+                toast(`⏳ অনুগ্রহ করে ${_wSec} সেকেন্ড অপেক্ষা করে আবার ডিপোজিট দিন।`);
+                return;
+            }
+            window._lastDepositAttemptAt = _depNow;
             window._isDepositSubmitting = true;
 
             // বাটনে জীবন্ত স্পিনার লোডিং চালু করা (Anti-Glitch 2.5s Lock)
@@ -8028,6 +8035,10 @@
                             body: JSON.stringify({ trxId: finalTrx, uid: (window.ppfb && window.ppfb.user && window.ppfb.user.uid) || '', amount: amount, lockNow: false })
                         });
                         const edgeData = await edgeCheck.json();
+                        if (edgeData && (edgeData.rateLimited || edgeCheck.status === 429)) {
+                            showDepErrorModal('⏳ অতিরিক্ত রিকোয়েস্ট!', edgeData.error || 'অতিরিক্ত ডিপোজিট চেষ্টার কারণে সাময়িকভাবে সীমিত করা হয়েছে। কিছুক্ষণ পর চেষ্টা করুন।');
+                            return;
+                        }
                         if (edgeData && edgeData.duplicate) {
                             showDepErrorModal('⚠️ ট্রানজ্যাকশন আইডি ব্যবহৃত!', 'এই TrxID দিয়ে ইতিপূর্বে পেমেন্ট গ্রহণ করা হয়েছে। একই TrxID দ্বিতীয়বার গ্রহণযোগ্য নয়।');
                             return;
@@ -8691,18 +8702,20 @@
             try {
                 // ১. লাইভ নো-ক্যাশ ফেচ (Render direct + Cloudflare Zero-Downtime Fallback)
                 let services = [];
-                try {
+                const _memSvc = window._portalServicesMemCache;
+                if (_memSvc && (Date.now() - _memSvc.ts) < 20000 && Array.isArray(_memSvc.services) && _memSvc.services.length > 0) {
+                    services = _memSvc.services;
+                } else try {
                     const controller = new AbortController();
                     const timeoutId = setTimeout(() => controller.abort(), 6000);
-                    const sRes = await fetch(`https://pp-mod-auto-quest.onrender.com/api/portal/services?_t=${Date.now()}`, {
-                        cache: 'no-store',
-                        headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate', 'Pragma': 'no-cache' },
+                    const sRes = await fetch(`https://pp-mod-auto-quest.onrender.com/api/portal/services`, {
                         signal: controller.signal
                     });
                     clearTimeout(timeoutId);
                     const sData = await sRes.json();
                     if (sData && sData.ok && Array.isArray(sData.services)) {
                         services = sData.services;
+                        window._portalServicesMemCache = { ts: Date.now(), services };
                     }
                 } catch (renderErr) {
                     console.warn('Render services fetch timeout/error, using Cloudflare fallback:', renderErr);
@@ -13575,36 +13588,46 @@
             if (window.lucide) lucide.createIcons();
             return '';
         }
-        // Anti-Spam Auth Rate Limit Guard: Max 5 attempts -> 1-hour (3600s) lockout (Local + Cloudflare Edge)
-        const AUTH_RL_MAX = 5;
-        const AUTH_RL_LOCK_MS = 60 * 60 * 1000;
+        // Smart Anti-Spam Auth Rate Limit Guard: Action-tuned Limits + Cooldown + Cloudflare D1 Hybrid Lockout
+        const AUTH_RL_RULES = {
+            login: { max: 5, winMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000, cooldownMs: 0 },
+            register: { max: 3, winMs: 60 * 60 * 1000, lockMs: 60 * 60 * 1000, cooldownMs: 20 * 1000 },
+            forgot_pass: { max: 3, winMs: 60 * 60 * 1000, lockMs: 60 * 60 * 1000, cooldownMs: 60 * 1000 }
+        };
         function _getLocalAuthRl(action) {
             try {
                 const raw = JSON.parse(localStorage.getItem('ppm_auth_rl_' + action) || 'null');
                 if (raw && typeof raw === 'object') return raw;
             } catch (e) { }
-            return { count: 0, lockedUntil: 0, windowStart: Date.now() };
+            return { count: 0, lockedUntil: 0, windowStart: Date.now(), lastAt: 0 };
         }
         function _setLocalAuthRl(action, rec) {
             try { localStorage.setItem('ppm_auth_rl_' + action, JSON.stringify(rec)); } catch (e) { }
         }
         function _fmtLockBn(ms) {
+            const sec = Math.max(1, Math.ceil(ms / 1000));
+            if (sec < 60) return `${sec} সেকেন্ড`;
             const mins = Math.max(1, Math.ceil(ms / 60000));
             return mins >= 60 ? `${Math.ceil(mins / 60)} ঘণ্টা` : `${mins} মিনিট`;
         }
         async function checkAuthRateLimit(action, identifier, recordNow = true) {
+            const rule = AUTH_RL_RULES[action] || AUTH_RL_RULES.login;
             const now = Date.now();
             const rec = _getLocalAuthRl(action);
             if (rec.lockedUntil && now < rec.lockedUntil) {
-                return { ok: false, error: `🔒 ৫ বারের বেশি চেষ্টা করায় আপনার অ্যাক্সেস সাময়িকভাবে ব্লক করা হয়েছে। অনুগ্রহ করে ${_fmtLockBn(rec.lockedUntil - now)} পর চেষ্টা করুন।` };
+                return { ok: false, error: `🔒 অতিরিক্ত চেষ্টার কারণে সাময়িকভাবে ব্লক করা হয়েছে। অনুগ্রহ করে ${_fmtLockBn(rec.lockedUntil - now)} পর চেষ্টা করুন।` };
             }
-            if (!rec.windowStart || (now - rec.windowStart) > AUTH_RL_LOCK_MS) {
+            if (recordNow && rule.cooldownMs > 0 && rec.lastAt && (now - rec.lastAt) < rule.cooldownMs) {
+                return { ok: false, error: `⏳ অনুগ্রহ করে ${_fmtLockBn(rule.cooldownMs - (now - rec.lastAt))} অপেক্ষা করে আবার চেষ্টা করুন।` };
+            }
+            if (!rec.windowStart || (now - rec.windowStart) > rule.winMs) {
                 rec.count = 0; rec.windowStart = now; rec.lockedUntil = 0;
             }
             if (recordNow) {
                 rec.count = (Number(rec.count) || 0) + 1;
-                if (rec.count >= AUTH_RL_MAX) {
-                    rec.lockedUntil = now + AUTH_RL_LOCK_MS;
+                rec.lastAt = now;
+                if (rec.count >= rule.max) {
+                    rec.lockedUntil = now + rule.lockMs;
                 }
                 _setLocalAuthRl(action, rec);
             }
@@ -13615,14 +13638,16 @@
                     body: JSON.stringify({ action, identifier: (identifier || '').toLowerCase(), record: recordNow })
                 });
                 const d = await res.json().catch(() => null);
-                if (d && d.locked) {
-                    rec.lockedUntil = now + ((Number(d.retryAfterSec) || 3600) * 1000);
-                    _setLocalAuthRl(action, rec);
-                    return { ok: false, error: d.error || `🔒 নিরাপত্তার কারণে ১ ঘণ্টার জন্য লক করা হয়েছে।` };
+                if (d && (d.locked || d.cooldown || res.status === 429)) {
+                    if (d.locked) {
+                        rec.lockedUntil = now + ((Number(d.retryAfterSec) || 900) * 1000);
+                        _setLocalAuthRl(action, rec);
+                    }
+                    return { ok: false, error: d.error || `🔒 নিরাপত্তার কারণে সাময়িকভাবে সীমিত করা হয়েছে।` };
                 }
             } catch (e) { }
             if (recordNow && rec.lockedUntil && now < rec.lockedUntil) {
-                return { ok: false, error: `🔒 ৫ বারের বেশি চেষ্টা করায় ১ ঘণ্টার জন্য সাময়িকভাবে লক করা হয়েছে।` };
+                return { ok: false, error: `🔒 নিরাপত্তার কারণে আপনার অ্যাক্সেস সাময়িকভাবে ব্লক করা হয়েছে। অনুগ্রহ করে ${_fmtLockBn(rec.lockedUntil - now)} পর চেষ্টা করুন।` };
             }
             return { ok: true };
         }

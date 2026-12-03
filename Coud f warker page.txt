@@ -412,8 +412,14 @@ async function getCloudVipAccounts(db, uid) {
   return Array.from(map.values()).sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
 }
 
-// In-Memory Sliding Window & Lockout Anti-Spam Rate Limiter (Zero D1 Quota Cost!)
+// Smart Hybrid Edge Shield: Sliding Window + Cooldown + D1 Lockout Persistence + Load Shedder
 const _rlMap = new Map();
+const _rlD1Checked = new Set();
+let _activeInflight = 0;
+let _leaderboardCache = null;
+let _leaderboardCacheAt = 0;
+let _leaderboardCacheMonth = "";
+
 function getClientIp(request) {
   try {
     return (
@@ -426,43 +432,81 @@ function getClientIp(request) {
   }
 }
 
-function checkRateLimit(key, maxHits, windowMs, lockMs = 0, increment = true) {
+function checkRateLimit(key, maxHits, windowMs, lockMs = 0, increment = true, minCooldownMs = 0) {
   const now = Date.now();
-  if (_rlMap.size > 3000) {
+  if (_rlMap.size > 3500) {
     for (const [k, v] of _rlMap.entries()) {
       if ((v.lockedUntil && v.lockedUntil < now) || (!v.lockedUntil && (now - v.resetAt) > 0)) {
         _rlMap.delete(k);
+        _rlD1Checked.delete(k);
       }
-      if (_rlMap.size <= 2000) break;
+      if (_rlMap.size <= 2200) break;
     }
   }
   let rec = _rlMap.get(key);
   if (rec && rec.lockedUntil && now < rec.lockedUntil) {
     const retryAfterSec = Math.max(1, Math.ceil((rec.lockedUntil - now) / 1000));
-    return { allowed: false, locked: true, remaining: 0, retryAfterSec };
+    return { allowed: false, locked: true, cooldown: false, remaining: 0, retryAfterSec };
   }
   if (!rec || now >= rec.resetAt) {
-    rec = { count: 0, resetAt: now + windowMs, lockedUntil: 0 };
+    rec = { count: 0, resetAt: now + windowMs, lockedUntil: 0, lastHitAt: 0 };
+  }
+  if (increment && minCooldownMs > 0 && rec.lastHitAt && (now - rec.lastHitAt) < minCooldownMs) {
+    const waitSec = Math.max(1, Math.ceil((minCooldownMs - (now - rec.lastHitAt)) / 1000));
+    return { allowed: false, locked: false, cooldown: true, remaining: Math.max(0, maxHits - rec.count), retryAfterSec: waitSec };
   }
   if (increment) {
     rec.count += 1;
+    rec.lastHitAt = now;
   }
   if (rec.count > maxHits) {
     rec.lockedUntil = now + (lockMs > 0 ? lockMs : windowMs);
     _rlMap.set(key, rec);
     const retryAfterSec = Math.max(1, Math.ceil((rec.lockedUntil - now) / 1000));
-    return { allowed: false, locked: true, remaining: 0, retryAfterSec };
+    return { allowed: false, locked: true, cooldown: false, remaining: 0, retryAfterSec };
   }
   _rlMap.set(key, rec);
-  return { allowed: true, locked: false, remaining: Math.max(0, maxHits - rec.count), retryAfterSec: 0 };
+  return { allowed: true, locked: false, cooldown: false, remaining: Math.max(0, maxHits - rec.count), retryAfterSec: 0 };
 }
 
-function resetRateLimit(key) {
-  try { _rlMap.delete(key); } catch (e) { }
+async function checkHybridRateLimit(db, key, maxHits, windowMs, lockMs = 0, increment = true, minCooldownMs = 0) {
+  const memRes = checkRateLimit(key, maxHits, windowMs, lockMs, increment, minCooldownMs);
+  if (!memRes.allowed) {
+    if (memRes.locked && db) {
+      const rec = _rlMap.get(key);
+      if (rec && rec.lockedUntil) {
+        db.prepare(`INSERT INTO rate_limits (rlKey, lockedUntil, updatedAt) VALUES (?, ?, ?) ON CONFLICT(rlKey) DO UPDATE SET lockedUntil = excluded.lockedUntil, updatedAt = excluded.updatedAt`)
+          .bind(key, rec.lockedUntil, Date.now()).run().catch(() => { });
+      }
+    }
+    return memRes;
+  }
+  if (db && !_rlD1Checked.has(key)) {
+    _rlD1Checked.add(key);
+    try {
+      const row = await db.prepare(`SELECT lockedUntil FROM rate_limits WHERE rlKey = ? LIMIT 1`).bind(key).first();
+      const now = Date.now();
+      if (row && Number(row.lockedUntil || 0) > now) {
+        const lockedUntil = Number(row.lockedUntil);
+        _rlMap.set(key, { count: maxHits + 1, resetAt: lockedUntil, lockedUntil, lastHitAt: now });
+        return { allowed: false, locked: true, cooldown: false, remaining: 0, retryAfterSec: Math.max(1, Math.ceil((lockedUntil - now) / 1000)) };
+      }
+    } catch (e) { }
+  }
+  return memRes;
+}
+
+function resetRateLimit(key, db = null) {
+  try { _rlMap.delete(key); _rlD1Checked.delete(key); } catch (e) { }
+  if (db) {
+    try { db.prepare(`DELETE FROM rate_limits WHERE rlKey = ?`).bind(key).run().catch(() => { }); } catch (e) { }
+  }
 }
 
 function formatRetryBn(sec) {
-  const mins = Math.max(1, Math.ceil(sec / 60));
+  const s = Math.max(1, Math.ceil(Number(sec) || 1));
+  if (s < 60) return `${s} সেকেন্ড`;
+  const mins = Math.max(1, Math.ceil(s / 60));
   return mins >= 60 ? `${Math.ceil(mins / 60)} ঘণ্টা` : `${mins} মিনিট`;
 }
 
@@ -810,6 +854,14 @@ async function ensureTables(db) {
   `).run().catch(() => { });
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_cloud_slots_uid ON cloud_slots(uid);`).run().catch(() => { });
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_cloud_slots_code ON cloud_slots(code);`).run().catch(() => { });
+
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS rate_limits (
+      rlKey TEXT PRIMARY KEY,
+      lockedUntil INTEGER NOT NULL,
+      updatedAt INTEGER NOT NULL
+    )
+  `).run().catch(() => { });
 }
 
 async function getCloudSlotPricing(db) {
@@ -914,7 +966,39 @@ export default {
       });
     }
 
+    const _reqIp = getClientIp(request);
+    const _isExemptFlood = (
+      path === "/" ||
+      path === "/api/health" ||
+      path.startsWith("/api/gateway/sms") ||
+      path.startsWith("/api/gateway/recent") ||
+      path.startsWith("/api/gateway/approved-alerts")
+    );
+    if (!_isExemptFlood) {
+      const _gBurst = checkRateLimit(`global_ip:${_reqIp}`, 75, 10 * 1000, 30 * 1000, true);
+      if (!_gBurst.allowed) {
+        return new Response(JSON.stringify({
+          ok: false,
+          rateLimited: true,
+          retryAfterSec: _gBurst.retryAfterSec,
+          error: `⏳ অতিরিক্ত রিকোয়েস্ট পাঠানো হয়েছে! অনুগ্রহ করে ${formatRetryBn(_gBurst.retryAfterSec)} পর আবার চেষ্টা করুন।`
+        }), {
+          status: 429,
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json", "Retry-After": String(_gBurst.retryAfterSec || 30) }
+        });
+      }
+    }
+
+    _activeInflight += 1;
     try {
+      // Adaptive Load Shedding under extreme traffic spike (>75 concurrent ops in isolate)
+      if (_activeInflight > 75 && path === "/api/leaderboard" && _leaderboardCache && _leaderboardCache.leaderboard) {
+        return json({ ok: true, monthKey: _leaderboardCacheMonth, leaderboard: _leaderboardCache.leaderboard, myPoints: 0, myStars: 0, cached: true });
+      }
+      if (_activeInflight > 75 && path === "/api/push/latest") {
+        return json({ ok: true, serverTime: Date.now(), notifications: Array.isArray(_pushCacheData) ? _pushCacheData.slice(0, 5) : [], cached: true });
+      }
+
       // Auto-migrate tables & indexes once per Worker isolate boot (prevents missing-column 500s & full-table scans!)
       if (!_schemaReady && env.DB) {
         _schemaReady = true;
@@ -994,30 +1078,47 @@ export default {
       }
 
       // ==================== AUTH ANTI-SPAM RATE LIMITER (Login / Register / Forgot Password) ====================
-      // Max 5 attempts -> 1-hour (3600s) lockout per IP + action
       if (path === "/api/auth/rate-check" && request.method === "POST") {
         const body = await request.json().catch(() => ({}));
         const action = String(body.action || "login").trim().toLowerCase();
         const identifier = String(body.identifier || "").trim().toLowerCase().slice(0, 80);
         const recordAttempt = body.record !== false;
         const ip = getClientIp(request);
-        const maxAttempts = 5;
-        const windowMs = 60 * 60 * 1000; // 1 hour sliding window
-        const lockMs = 60 * 60 * 1000;   // 1 hour lockout after 5 attempts
+
+        let maxAttempts = 5;
+        let windowMs = 15 * 60 * 1000;
+        let lockMs = 15 * 60 * 1000;
+        let cooldownMs = 0;
+        if (action === "register") {
+          maxAttempts = 3;
+          windowMs = 60 * 60 * 1000;
+          lockMs = 60 * 60 * 1000;
+          cooldownMs = 20 * 1000;
+        } else if (action === "forgot_pass") {
+          maxAttempts = 3;
+          windowMs = 60 * 60 * 1000;
+          lockMs = 60 * 60 * 1000;
+          cooldownMs = 60 * 1000;
+        }
 
         const ipKey = `auth:${action}:ip:${ip}`;
-        const rIp = checkRateLimit(ipKey, maxAttempts, windowMs, lockMs, recordAttempt);
-        let rId = { allowed: true, remaining: maxAttempts, retryAfterSec: 0 };
+        const rIp = await checkHybridRateLimit(env.DB, ipKey, maxAttempts, windowMs, lockMs, recordAttempt, cooldownMs);
+        let rId = { allowed: true, locked: false, cooldown: false, remaining: maxAttempts, retryAfterSec: 0 };
         if (identifier) {
-          rId = checkRateLimit(`auth:${action}:id:${identifier}`, maxAttempts, windowMs, lockMs, recordAttempt);
+          rId = await checkHybridRateLimit(env.DB, `auth:${action}:id:${identifier}`, maxAttempts, windowMs, lockMs, recordAttempt, cooldownMs);
         }
         if (!rIp.allowed || !rId.allowed) {
-          const retry = Math.max(rIp.retryAfterSec || 0, rId.retryAfterSec || 0, 60);
+          const isLocked = Boolean(rIp.locked || rId.locked);
+          const retry = Math.max(rIp.retryAfterSec || 0, rId.retryAfterSec || 0, isLocked ? 60 : 5);
+          const errMsg = isLocked
+            ? `🔒 নিরাপত্তার কারণে আপনার অ্যাক্সেস সাময়িকভাবে সীমিত করা হয়েছে। অনুগ্রহ করে ${formatRetryBn(retry)} পর আবার চেষ্টা করুন।`
+            : `⏳ অনুগ্রহ করে ${formatRetryBn(retry)} অপেক্ষা করে আবার চেষ্টা করুন।`;
           return json({
             ok: false,
-            locked: true,
+            locked: isLocked,
+            cooldown: !isLocked,
             retryAfterSec: retry,
-            error: `🔒 নিরাপত্তার কারণে আপনার অ্যাক্সেস সাময়িকভাবে সীমিত করা হয়েছে (সর্বোচ্চ ৫ বার চেষ্টা)। অনুগ্রহ করে ${formatRetryBn(retry)} পর পুনরায় চেষ্টা করুন।`
+            error: errMsg
           }, 429);
         }
         return json({ ok: true, locked: false, remaining: Math.min(rIp.remaining, rId.remaining) });
@@ -1028,8 +1129,8 @@ export default {
         const action = String(body.action || "login").trim().toLowerCase();
         const identifier = String(body.identifier || "").trim().toLowerCase().slice(0, 80);
         const ip = getClientIp(request);
-        resetRateLimit(`auth:${action}:ip:${ip}`);
-        if (identifier) resetRateLimit(`auth:${action}:id:${identifier}`);
+        resetRateLimit(`auth:${action}:ip:${ip}`, env.DB);
+        if (identifier) resetRateLimit(`auth:${action}:id:${identifier}`, env.DB);
         return json({ ok: true });
       }
 
@@ -2124,6 +2225,10 @@ export default {
       if (path === "/api/gateway/verify-deposit" && request.method === "POST") {
         const body = await request.json().catch(() => ({}));
         const { depId, trxId, amount, coins, method, uid, email, name } = body;
+        const rlGw = await checkHybridRateLimit(env.DB, `gw_ver:${getClientIp(request)}:${uid || ''}`, 6, 3 * 60 * 1000, 10 * 60 * 1000, true, 4000);
+        if (!rlGw.allowed) {
+          return json({ ok: false, rateLimited: true, retryAfterSec: rlGw.retryAfterSec, error: `⏳ অতিরিক্ত ভেরিফাই রিকোয়েস্ট! অনুগ্রহ করে ${formatRetryBn(rlGw.retryAfterSec)} পর চেষ্টা করুন।` }, 429);
+        }
         const cleanTrx = (trxId || "").trim().toUpperCase();
         if (!cleanTrx) return json({ ok: false, error: "Missing TrxID" }, 400);
 
@@ -3191,9 +3296,9 @@ export default {
         const { id, uid, name, email, method, amount, coins, trxId } = body;
         const cleanTrx = (trxId || "").trim().toUpperCase();
         if (!uid || !cleanTrx) return json({ ok: false, error: "Missing uid or trxId" }, 400);
-        const rlDep = checkRateLimit(`dep_create:${getClientIp(request)}:${uid}`, 8, 5 * 60 * 1000, 15 * 60 * 1000);
+        const rlDep = await checkHybridRateLimit(env.DB, `dep_create:${getClientIp(request)}:${uid}`, 5, 5 * 60 * 1000, 15 * 60 * 1000, true, 10 * 1000);
         if (!rlDep.allowed) {
-          return json({ ok: false, rateLimited: true, error: `⏳ অতিরিক্ত ডিপোজিট রিকোয়েস্ট! অনুগ্রহ করে ${formatRetryBn(rlDep.retryAfterSec)} পর চেষ্টা করুন।` }, 429);
+          return json({ ok: false, rateLimited: true, retryAfterSec: rlDep.retryAfterSec, error: `⏳ অতিরিক্ত ডিপোজিট রিকোয়েস্ট! অনুগ্রহ করে ${formatRetryBn(rlDep.retryAfterSec)} পর চেষ্টা করুন।` }, 429);
         }
 
         const depId = id || `DEP-${cleanTrx}`;
@@ -3818,23 +3923,34 @@ export default {
           email: body.email || "",
           avatar: body.avatar || ""
         });
+        _leaderboardCache = null;
         return json(resPts);
       }
 
       if (path === "/api/leaderboard" && request.method === "GET") {
         const monthKey = (url.searchParams.get("month") || "").trim() || getDhakaMonthKey();
         const reqUid = (url.searchParams.get("uid") || "").trim();
-        const { results } = await env.DB.prepare(`
-          SELECT uid, name, email, avatar,
-                 ROUND(COALESCE(monthlyPoints, 0), 1) as points,
-                 COALESCE(loyaltyStars, 0) as stars,
-                 monthlyPointsMonth
-          FROM user_wallets
-          WHERE ((monthlyPointsMonth = ? AND COALESCE(monthlyPoints, 0) > 0) OR COALESCE(loyaltyStars, 0) > 0)
-            AND COALESCE(banned, 0) = 0
-          ORDER BY monthlyPoints DESC, loyaltyStars DESC, updatedAt ASC
-          LIMIT 50
-        `).bind(monthKey).all();
+        const nowLb = Date.now();
+        let results = (_leaderboardCache && _leaderboardCacheMonth === monthKey && (nowLb - _leaderboardCacheAt) < 30000)
+          ? _leaderboardCache.leaderboard
+          : null;
+        if (!results) {
+          const qRes = await env.DB.prepare(`
+            SELECT uid, name, email, avatar,
+                   ROUND(COALESCE(monthlyPoints, 0), 1) as points,
+                   COALESCE(loyaltyStars, 0) as stars,
+                   monthlyPointsMonth
+            FROM user_wallets
+            WHERE ((monthlyPointsMonth = ? AND COALESCE(monthlyPoints, 0) > 0) OR COALESCE(loyaltyStars, 0) > 0)
+              AND COALESCE(banned, 0) = 0
+            ORDER BY monthlyPoints DESC, loyaltyStars DESC, updatedAt ASC
+            LIMIT 50
+          `).bind(monthKey).all();
+          results = (qRes && qRes.results) ? qRes.results : [];
+          _leaderboardCache = { leaderboard: results };
+          _leaderboardCacheAt = nowLb;
+          _leaderboardCacheMonth = monthKey;
+        }
 
         let myPts = 0;
         let myStars = 0;
@@ -4633,6 +4749,8 @@ export default {
       return json({ ok: false, error: "Endpoint not found" }, 404);
     } catch (err) {
       return json({ ok: false, error: err.message }, 500);
+    } finally {
+      _activeInflight = Math.max(0, _activeInflight - 1);
     }
   },
 };
