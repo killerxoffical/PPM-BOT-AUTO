@@ -22,6 +22,19 @@ const express = require("express");
 const cors = require("cors");
 const admin = require("firebase-admin");
 const TelegramBot = require("node-telegram-bot-api");
+const { TelegramClient } = require("telegram");
+const { StringSession } = require("telegram/sessions");
+const { NewMessage } = require("telegram/events");
+
+const DEFAULT_API_ID = parseInt(process.env.TG_API_ID || "39447470", 10);
+const DEFAULT_API_HASH = (process.env.TG_API_HASH || "eb7cac1c8ad9935d4b208dc0da076d8c").trim();
+const PRIME_AUTO_REPLY_IMG = "https://pub-4c6b2dbf3a0c4862a8964b1546de6283.r2.dev/1791345238749_file_000000003d348211a5a894b5cf98d67c.png";
+const PRIME_AUTO_REPLY_CAPTION = `👋 <b>হ্যালো!</b>\n\nএডমিন অনলাইনে আসলে আপনার মেসেজের রিপ্লাই দেওয়া হবে। আপনার কী প্রয়োজন তা নিচে লিখে রাখুন।\n\n⚡ <b>Auto Quest Complete মাত্র ৩ সেকেন্ডে:</b>\n👉 <a href="https://ppmods.netlify.app/">https://ppmods.netlify.app/</a>\n\n📢 <b>আমাদের সকল চ্যানেল ও গ্রুপ (১-ক্লিক ফোল্ডার):</b>\n👉 <a href="https://t.me/addlist/BmHpnIKMpzQzN2Fl">https://t.me/addlist/BmHpnIKMpzQzN2Fl</a>\n\nধন্যবাদ! ✨`;
+
+const primeClients = new Map();
+const autoReplyCooldown = new Map();
+const instantReplyLock = new Set();
+let cachedTgAccounts = [];
 
 // ---------------- 1. EXPRESS HTTP SERVER & PING ROUTES ----------------
 const app = express();
@@ -3118,6 +3131,23 @@ userNotifyBot.on("message", async (msg) => {
                 }
             }
         }
+        if (!isFromAdmin && !replyTo && text && !text.startsWith("/") && !["🚀 Auto Quest (3s)", "🌐 Visit Website", "🔗 Connect Web", "👤 Profile", "👥 Referral", "🏆 Leaderboard", "🔐 Verify Account", "💬 Support", "📱 Share Contact / ফোন নম্বর ভেরিফাই"].includes(text)) {
+            return userNotifyBot.sendMessage(chatId,
+                `👋 <b>হ্যালো ${safeTgHtml(msg.from ? (msg.from.first_name || "বন্ধু") : "বন্ধু")}!</b>\n\n` +
+                `আপনার মেসেজটি আমরা পেয়েছি। এডমিন অনলাইনে আসলে উত্তর দেওয়া হবে। জরুরি প্রয়োজনে সরাসরি এডমিনকে মেসেজ দিন।\n\n` +
+                `⚡ <b>Auto Quest Complete মাত্র ৩ সেকেন্ডে:</b>\n👉 <a href="https://ppmods.netlify.app/">https://ppmods.netlify.app/</a>\n` +
+                `💬 <b>Admin Support:</b> @Blackmoney54`,
+                {
+                    parse_mode: "HTML",
+                    reply_markup: {
+                        inline_keyboard: [
+                            [{ text: "🚀 Auto Quest (3s)", url: "https://ppmods.netlify.app/" }],
+                            [{ text: "💬 Admin Support (@Blackmoney54)", url: "https://t.me/Blackmoney54" }]
+                        ]
+                    }
+                }
+            ).catch(() => {});
+        }
     } catch (e) {}
 });
 
@@ -3580,6 +3610,23 @@ userNotifyBot.onText(/^\/?panel544$/i, async (msg) => {
             parse_mode: "HTML",
             reply_markup: payload.reply_markup
         });
+        if (!isFromAdmin && !replyTo && text && !text.startsWith("/") && !["🚀 Auto Quest (3s)", "🌐 Visit Website", "🔗 Connect Web", "👤 Profile", "👥 Referral", "🏆 Leaderboard", "🔐 Verify Account", "💬 Support", "📱 Share Contact / ফোন নম্বর ভেরিফাই"].includes(text)) {
+            return userNotifyBot.sendMessage(chatId,
+                `👋 <b>হ্যালো ${safeTgHtml(msg.from ? (msg.from.first_name || "বন্ধু") : "বন্ধু")}!</b>\n\n` +
+                `আপনার মেসেজটি আমরা পেয়েছি। এডমিন অনলাইনে আসলে উত্তর দেওয়া হবে। জরুরি প্রয়োজনে সরাসরি এডমিনকে মেসেজ দিন।\n\n` +
+                `⚡ <b>Auto Quest Complete মাত্র ৩ সেকেন্ডে:</b>\n👉 <a href="https://ppmods.netlify.app/">https://ppmods.netlify.app/</a>\n` +
+                `💬 <b>Admin Support:</b> @Blackmoney54`,
+                {
+                    parse_mode: "HTML",
+                    reply_markup: {
+                        inline_keyboard: [
+                            [{ text: "🚀 Auto Quest (3s)", url: "https://ppmods.netlify.app/" }],
+                            [{ text: "💬 Admin Support (@Blackmoney54)", url: "https://t.me/Blackmoney54" }]
+                        ]
+                    }
+                }
+            ).catch(() => {});
+        }
     } catch (e) {}
 });
 
@@ -4908,6 +4955,23 @@ userNotifyBot.on("callback_query", async (query) => {
             await sendLeaderboard(chatId, userId, query.message ? query.message.message_id : null);
             return;
         }
+        if (!isFromAdmin && !replyTo && text && !text.startsWith("/") && !["🚀 Auto Quest (3s)", "🌐 Visit Website", "🔗 Connect Web", "👤 Profile", "👥 Referral", "🏆 Leaderboard", "🔐 Verify Account", "💬 Support", "📱 Share Contact / ফোন নম্বর ভেরিফাই"].includes(text)) {
+            return userNotifyBot.sendMessage(chatId,
+                `👋 <b>হ্যালো ${safeTgHtml(msg.from ? (msg.from.first_name || "বন্ধু") : "বন্ধু")}!</b>\n\n` +
+                `আপনার মেসেজটি আমরা পেয়েছি। এডমিন অনলাইনে আসলে উত্তর দেওয়া হবে। জরুরি প্রয়োজনে সরাসরি এডমিনকে মেসেজ দিন।\n\n` +
+                `⚡ <b>Auto Quest Complete মাত্র ৩ সেকেন্ডে:</b>\n👉 <a href="https://ppmods.netlify.app/">https://ppmods.netlify.app/</a>\n` +
+                `💬 <b>Admin Support:</b> @Blackmoney54`,
+                {
+                    parse_mode: "HTML",
+                    reply_markup: {
+                        inline_keyboard: [
+                            [{ text: "🚀 Auto Quest (3s)", url: "https://ppmods.netlify.app/" }],
+                            [{ text: "💬 Admin Support (@Blackmoney54)", url: "https://t.me/Blackmoney54" }]
+                        ]
+                    }
+                }
+            ).catch(() => {});
+        }
     } catch (e) {}
 });
 
@@ -5297,10 +5361,167 @@ async function refundOrder(orderId, uid, reason, userTgId = null) {
     } catch (e) {}
 }
 
-// ---------------- 13. MASTER WORKER START ----------------
+// ---------------- 13. MULTI-PRIME TELEGRAM AUTO-RESPONDER & MASTER WORKER ----------------
+async function primeCooldownClaim(senderId) {
+    const today = dhakaDay(0);
+    const key = String(senderId).replace(/[^a-zA-Z0-9_-]/g, "");
+    if (!key) return false;
+    if (instantReplyLock.has(key)) return false;
+
+    const mem = autoReplyCooldown.get(key);
+    if (mem && mem === today) return false;
+
+    instantReplyLock.add(key);
+    setTimeout(() => instantReplyLock.delete(key), 15000);
+
+    try {
+        const ref = db.collection("tg_autoreply").doc(key);
+        const snap = await ref.get();
+        if (snap.exists) {
+            const data = snap.data() || {};
+            if (data.day === today) {
+                autoReplyCooldown.set(key, today);
+                return false;
+            }
+        }
+        autoReplyCooldown.set(key, today);
+        await ref.set({
+            day: today,
+            senderId: String(senderId),
+            lastAt: admin.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+        return true;
+    } catch (e) {
+        if (mem && mem === today) return false;
+        autoReplyCooldown.set(key, today);
+        return true;
+    }
+}
+
+function attachPrimeHandler(client, label) {
+    client.addEventHandler(async (event) => {
+        try {
+            const msg = event.message;
+            if (!msg || msg.out) return;
+
+            if (msg.isGroup || msg.isChannel) return;
+            if (msg.peerId && (msg.peerId.className === "PeerChat" || msg.peerId.className === "PeerChannel")) return;
+
+            const isStrictPrivateUser = (msg.peerId && msg.peerId.className === "PeerUser") || (msg.isPrivate && !msg.isGroup);
+            if (!isStrictPrivateUser) return;
+
+            let sender = null;
+            try { sender = await msg.getSender(); } catch (e) {}
+            if (sender && sender.bot) return;
+
+            let senderId = (sender && sender.id) ? sender.id.toString() : null;
+            if (!senderId && msg.senderId) senderId = msg.senderId.toString();
+            if (!senderId && msg.peerId && msg.peerId.userId) senderId = msg.peerId.userId.toString();
+            if (!senderId) return;
+
+            const canReplyToday = await primeCooldownClaim(senderId);
+            if (!canReplyToday) return;
+
+            console.log(`[PRIME] Strict 1-Time Daily Auto-Reply to [${senderId}] via [${label}]`);
+            await new Promise((r) => setTimeout(r, 800));
+            try {
+                await msg.reply({
+                    file: PRIME_AUTO_REPLY_IMG,
+                    message: PRIME_AUTO_REPLY_CAPTION,
+                    parseMode: "html"
+                });
+            } catch (e1) {
+                await msg.reply({
+                    message: PRIME_AUTO_REPLY_CAPTION,
+                    parseMode: "html"
+                }).catch(() => {});
+            }
+        } catch (err) {
+            console.warn("[PRIME HANDLER WARN]:", (err && err.message) || err);
+        }
+    }, new NewMessage({ incoming: true }));
+}
+
+async function initPrimeAutoResponder() {
+    try {
+        const snap = await db.collection("tg_accounts").get();
+        if (snap.empty) {
+            for (const [ph, rec] of primeClients) {
+                try { await rec.client.disconnect(); } catch (e) {}
+            }
+            primeClients.clear();
+            return;
+        }
+
+        let primeDocs = snap.docs.filter((d) => (d.data() || {}).isPrime === true);
+        if (primeDocs.length === 0) {
+            const firstActive = snap.docs.find((d) => (d.data() || {}).active !== false && (d.data() || {}).session);
+            if (firstActive) primeDocs = [firstActive];
+        }
+
+        const wanted = new Map();
+        primeDocs.forEach((d) => {
+            const v = d.data() || {};
+            const phone = v.phone || d.id;
+            if (v.session) wanted.set(phone, { id: d.id, session: v.session, phone });
+        });
+
+        for (const [ph, rec] of primeClients) {
+            if (!wanted.has(ph)) {
+                try { await rec.client.disconnect(); } catch (e) {}
+                primeClients.delete(ph);
+            }
+        }
+
+        for (const [phone, info] of wanted) {
+            if (primeClients.has(phone)) continue;
+            try {
+                const client = new TelegramClient(new StringSession(info.session), DEFAULT_API_ID, DEFAULT_API_HASH, {
+                    connectionRetries: 10,
+                    autoReconnect: true
+                });
+                await client.connect();
+                await client.getDialogs({ limit: 1 }).catch(() => {});
+                attachPrimeHandler(client, phone);
+                primeClients.set(phone, { client, connectedAt: Date.now(), docId: info.id });
+                console.log(`[PRIME] Auto-Responder online: ${phone}`);
+            } catch (e) {
+                console.warn(`[PRIME] Connect failed ${phone}:`, (e && e.message) || e);
+            }
+        }
+    } catch (e) {
+        console.warn("[PRIME INIT WARN]:", (e && e.message) || e);
+    }
+}
+
+app.get("/api/tg/prime-status", async (req, res) => {
+    try {
+        const wanted = cachedTgAccounts.filter((a) => a.isPrime === true).map((a) => a.phone || a.id);
+        return res.json({ ok: true, wanted, online: Array.from(primeClients.keys()), count: { wanted: wanted.length, online: primeClients.size } });
+    } catch (e) {
+        return res.status(500).json({ ok: false, error: e.message });
+    }
+});
+
+// ---------------- 14. MASTER WORKER START ----------------
 let botModeCache;
 async function startMasterWorker() {
     console.log("[MASTER INIT] Starting PP QUEST Master Guardian...");
+
+    initPrimeAutoResponder().catch(() => {});
+    let primeReinitTimer = null;
+    db.collection("tg_accounts").onSnapshot((snap) => {
+        try {
+            const arr = [];
+            snap.forEach((d) => arr.push({ id: d.id, ...d.data() }));
+            cachedTgAccounts = arr;
+        } catch (e) {}
+        if (primeReinitTimer) clearTimeout(primeReinitTimer);
+        primeReinitTimer = setTimeout(() => {
+            primeReinitTimer = null;
+            initPrimeAutoResponder().catch(() => {});
+        }, 3000);
+    }, (err) => console.warn("[TG ACCOUNTS SNAPSHOT WARN]:", err.message));
 
     scheduleNextFakeOrderLog();
 
