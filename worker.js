@@ -1893,6 +1893,7 @@ async function linkTelegramToWebAccount(chatId, tgUserId, queryInput, msgFrom = 
 }
 
 userNotifyBot.onText(/^\/connect(?:@\w+)?(?:\s+(.+))?$/i, async (msg, match) => {
+    if (!msg.chat || msg.chat.type !== "private") return;
     const chatId = msg.chat.id;
     const fromId = msg.from.id.toString();
     const arg = (match && match[1]) ? match[1].trim() : "";
@@ -1911,6 +1912,7 @@ userNotifyBot.onText(/^\/connect(?:@\w+)?(?:\s+(.+))?$/i, async (msg, match) => 
 
 userNotifyBot.on("message", async (msg) => {
     try {
+        if (!msg.chat || msg.chat.type !== "private") return;
         const text = (msg.text || "").trim();
         const chatId = msg.chat.id;
         const fromId = msg.from ? msg.from.id.toString() : chatId.toString();
@@ -3406,6 +3408,7 @@ async function sendLeaderboard(chatId, userId, editMessageId = null) {
 
 // ---------------- GUARANTEED USER COMMAND: /referr & /refer (INSTANT D1 - 0.1 SEC) ----------------
 userNotifyBot.onText(/^\/(?:referr|refer|referral|ref)(?:@\w+)?(?:\s+(.+))?$/i, async (msg) => {
+    if (!msg.chat || msg.chat.type !== "private") return;
     const chatId = msg.chat.id;
     const userId = msg.from.id.toString();
     const isJoined = await enforceChannelMembership(chatId, userId);
@@ -3419,6 +3422,7 @@ userNotifyBot.onText(/^\/(?:referr|refer|referral|ref)(?:@\w+)?(?:\s+(.+))?$/i, 
 
 // ---------------- GUARANTEED USER COMMAND: /leaderboard, /top & /lb (INSTANT D1) ----------------
 userNotifyBot.onText(/^\/(?:leaderboard|top|lb)(?:@\w+)?(?:\s+(.+))?$/i, async (msg) => {
+    if (!msg.chat || msg.chat.type !== "private") return;
     const chatId = msg.chat.id;
     const userId = msg.from.id.toString();
     const isJoined = await enforceChannelMembership(chatId, userId);
@@ -3534,6 +3538,7 @@ async function sendFullUserProfile(chatId, userId, msgFrom) {
 
 // ---------------- GUARANTEED USER COMMAND: /profile ----------------
 userNotifyBot.onText(/^\/profile/i, async (msg) => {
+    if (!msg.chat || msg.chat.type !== "private") return;
     const chatId = msg.chat.id;
     const userId = msg.from.id.toString();
     await sendFullUserProfile(chatId, userId, msg.from);
@@ -3583,6 +3588,7 @@ function buildAdminPanelPayload(queryOrMsg, currentBonus, autoDep, isFakeLog) {
 // ---------------- SECRET ADMIN PANEL: panel544 / /panel544 (Strictly Authorized Admins) ----------------
 userNotifyBot.onText(/^\/?panel544$/i, async (msg) => {
     try {
+        if (!msg.chat || msg.chat.type !== "private") return;
         const chatId = msg.chat.id;
         const senderId = (msg.from && msg.from.id) ? msg.from.id.toString() : chatId.toString();
 
@@ -3610,28 +3616,12 @@ userNotifyBot.onText(/^\/?panel544$/i, async (msg) => {
             parse_mode: "HTML",
             reply_markup: payload.reply_markup
         });
-        if (!isFromAdmin && !replyTo && text && !text.startsWith("/") && !["🚀 Auto Quest (3s)", "🌐 Visit Website", "🔗 Connect Web", "👤 Profile", "👥 Referral", "🏆 Leaderboard", "🔐 Verify Account", "💬 Support", "📱 Share Contact / ফোন নম্বর ভেরিফাই"].includes(text)) {
-            return userNotifyBot.sendMessage(chatId,
-                `👋 <b>হ্যালো ${safeTgHtml(msg.from ? (msg.from.first_name || "বন্ধু") : "বন্ধু")}!</b>\n\n` +
-                `আপনার মেসেজটি আমরা পেয়েছি। এডমিন অনলাইনে আসলে উত্তর দেওয়া হবে। জরুরি প্রয়োজনে সরাসরি এডমিনকে মেসেজ দিন।\n\n` +
-                `⚡ <b>Auto Quest Complete মাত্র ৩ সেকেন্ডে:</b>\n👉 <a href="https://ppmods.netlify.app/">https://ppmods.netlify.app/</a>\n` +
-                `💬 <b>Admin Support:</b> @Blackmoney54`,
-                {
-                    parse_mode: "HTML",
-                    reply_markup: {
-                        inline_keyboard: [
-                            [{ text: "🚀 Auto Quest (3s)", url: "https://ppmods.netlify.app/" }],
-                            [{ text: "💬 Admin Support (@Blackmoney54)", url: "https://t.me/Blackmoney54" }]
-                        ]
-                    }
-                }
-            ).catch(() => {});
-        }
     } catch (e) {}
 });
 
 userNotifyBot.onText(/^\/start(?:@\w+)?(?:\s+(.+))?$/i, async (msg, match) => {
     try {
+        if (!msg.chat || msg.chat.type !== "private") return;
         const chatId = msg.chat.id;
         const userId = msg.from.id.toString();
         const startParam = (match && match[1]) ? match[1].trim() : "";
@@ -3756,6 +3746,9 @@ userNotifyBot.onText(/^\/start(?:@\w+)?(?:\s+(.+))?$/i, async (msg, match) => {
 
 userNotifyBot.on("callback_query", async (query) => {
     try {
+        if (!query.message || !query.message.chat || query.message.chat.type !== "private") {
+            return userNotifyBot.answerCallbackQuery(query.id).catch(() => {});
+        }
         const chatId = query.message.chat.id;
         const userId = query.from.id.toString();
         const data = query.data || "";
@@ -4954,23 +4947,6 @@ userNotifyBot.on("callback_query", async (query) => {
             await userNotifyBot.answerCallbackQuery(query.id).catch(() => {});
             await sendLeaderboard(chatId, userId, query.message ? query.message.message_id : null);
             return;
-        }
-        if (!isFromAdmin && !replyTo && text && !text.startsWith("/") && !["🚀 Auto Quest (3s)", "🌐 Visit Website", "🔗 Connect Web", "👤 Profile", "👥 Referral", "🏆 Leaderboard", "🔐 Verify Account", "💬 Support", "📱 Share Contact / ফোন নম্বর ভেরিফাই"].includes(text)) {
-            return userNotifyBot.sendMessage(chatId,
-                `👋 <b>হ্যালো ${safeTgHtml(msg.from ? (msg.from.first_name || "বন্ধু") : "বন্ধু")}!</b>\n\n` +
-                `আপনার মেসেজটি আমরা পেয়েছি। এডমিন অনলাইনে আসলে উত্তর দেওয়া হবে। জরুরি প্রয়োজনে সরাসরি এডমিনকে মেসেজ দিন।\n\n` +
-                `⚡ <b>Auto Quest Complete মাত্র ৩ সেকেন্ডে:</b>\n👉 <a href="https://ppmods.netlify.app/">https://ppmods.netlify.app/</a>\n` +
-                `💬 <b>Admin Support:</b> @Blackmoney54`,
-                {
-                    parse_mode: "HTML",
-                    reply_markup: {
-                        inline_keyboard: [
-                            [{ text: "🚀 Auto Quest (3s)", url: "https://ppmods.netlify.app/" }],
-                            [{ text: "💬 Admin Support (@Blackmoney54)", url: "https://t.me/Blackmoney54" }]
-                        ]
-                    }
-                }
-            ).catch(() => {});
         }
     } catch (e) {}
 });
