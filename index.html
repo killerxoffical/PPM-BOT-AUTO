@@ -12911,12 +12911,13 @@
                 const res = await fetch(`${CF_API}/api/wallet/sync`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
+                    cache: 'no-store',
                     body: JSON.stringify(payload)
                 });
                 const data = await res.json();
                 if (data && data.ok && data.wallet) {
                     const w = data.wallet;
-                    const wBal = Math.round(((Number(w.balance || 0)) + (Number(w.bonusBalance || 0)) + Number.EPSILON) * 100) / 100;
+                    const wBal = Math.round((Number(w.balance || 0) + Number.EPSILON) * 100) / 100;
                     setBalanceUI(wBal, 0, 0, wBal, 0);
                     if (!window._starSyncInFlight || (Date.now() - window._starSyncInFlight) > 6000) {
                         window.ppfb.loyaltyStars = Number(w.loyaltyStars || 0);
@@ -12967,11 +12968,11 @@
             const u = (window.ppfb && window.ppfb.user) || (window.FB && window.FB.auth && window.FB.auth.currentUser);
             if (!u || !u.uid || u.uid === 'guest') return null;
             try {
-                const res = await fetch(`${CF_API}/api/wallet?uid=${encodeURIComponent(u.uid)}&_t=${Date.now()}`);
+                const res = await fetch(`${CF_API}/api/wallet?uid=${encodeURIComponent(u.uid)}&email=${encodeURIComponent(u.email || '')}&_t=${Date.now()}`, { cache: 'no-store' });
                 const data = await res.json();
                 if (data && data.ok && data.wallet) {
                     const w = data.wallet;
-                    const newBal = Math.round(((Number(w.balance || 0)) + (Number(w.bonusBalance || 0)) + Number.EPSILON) * 100) / 100;
+                    const newBal = Math.round((Number(w.balance || 0) + Number.EPSILON) * 100) / 100;
                     const prevBal = Math.round(((Number(window.ppfb && window.ppfb.balance) || 0) + Number.EPSILON) * 100) / 100;
                     const newStars = Number(w.loyaltyStars || 0);
                     const prevStars = Number(window.ppfb && window.ppfb.loyaltyStars || 0);
@@ -13562,7 +13563,7 @@
                     const curU = (window.FB && window.FB.auth && window.FB.auth.currentUser) || (window.ppfb && window.ppfb.user);
                     if (!curU || !curU.uid) return;
                     const cfApi = (typeof CF_API !== 'undefined' && CF_API) || window.CF_API || 'https://ppmod-api.tredarskvt.workers.dev';
-                    const res = await fetch(`${cfApi}/api/wallet?uid=${encodeURIComponent(curU.uid)}&_t=${Date.now()}`, { cache: 'no-store' });
+                    const res = await fetch(`${cfApi}/api/wallet?uid=${encodeURIComponent(curU.uid)}&email=${encodeURIComponent(curU.email || '')}&_t=${Date.now()}`, { cache: 'no-store' });
                     const d = await res.json().catch(() => null);
                     if (d && d.ok && d.wallet) {
                         const liveBal = Math.round((Number(d.wallet.balance || 0) + Number.EPSILON) * 100) / 100;
@@ -15681,32 +15682,18 @@
             const bust = Date.now();
             const cfOrdersPromise = fetch(`${CF_API}/api/admin/orders?uid=${encodeURIComponent(targetUid)}&limit=${HIST_PAGE_SIZE}&offset=${offset}&_t=${bust}`, { cache: 'no-store' })
                 .then(r => r.json()).catch(() => ({ ok: false }));
+            // ১০০% Cloudflare D1 থেকে হিস্ট্রি, অর্ডার ও ডিপোজিট লোড (ZERO Firestore Reads!)
             const cfHistPromise = fetch(`${CF_API}/api/history?uid=${encodeURIComponent(targetUid)}&limit=${HIST_PAGE_SIZE}&offset=${offset}&_t=${bust}`, { cache: 'no-store' })
                 .then(r => r.json()).catch(() => ({ ok: false }));
             const cfDepsPromise = fetch(`${CF_API}/api/admin/deposits?uid=${encodeURIComponent(targetUid)}&limit=${HIST_PAGE_SIZE}&offset=${offset}&_t=${bust}`, { cache: 'no-store' })
                 .then(r => r.json()).catch(() => ({ ok: false }));
 
-            // ২. ফায়ারবেস ফলব্যাক শুধুমাত্র Page 1-এ (সর্বোচ্চ ১০টি করে, 4s timeout সহ)
-            const safeFetch = async (col, lim) => {
-                if (curPage > 1) return [];
-                try {
-                    const usr = (u && u.uid) ? u : { uid: targetUid };
-                    return await Promise.race([
-                        fetchList(col, usr, lim),
-                        new Promise(resolve => setTimeout(() => resolve([]), 4000))
-                    ]);
-                } catch (e) { return []; }
-            };
-
-            const [cfOrdersRes, cfHistRes, cfDepsRes, deps, wds, fbOrders, fbReds] = await Promise.all([
+            const [cfOrdersRes, cfHistRes, cfDepsRes] = await Promise.all([
                 cfOrdersPromise,
                 cfHistPromise,
-                cfDepsPromise,
-                safeFetch('deposits', 10),
-                safeFetch('withdrawals', 10),
-                safeFetch('orders', 10),
-                safeFetch('redemptions', 10)
+                cfDepsPromise
             ]);
+            const wds = [];
 
             window._histHasMore = Boolean(
                 (cfOrdersRes && cfOrdersRes.hasMore) ||
@@ -15714,10 +15701,8 @@
                 (cfDepsRes && cfDepsRes.hasMore)
             );
 
-            // Cloudflare D1 ও Firestore এর অর্ডার নিখুঁতভাবে মার্জ করা
+            // ১০০% Cloudflare D1 অর্ডার টেবিল
             const orderMap = new Map();
-
-            // Cloudflare D1 Orders (মূল অর্ডার টেবিল)
             if (cfOrdersRes && cfOrdersRes.ok && Array.isArray(cfOrdersRes.orders)) {
                 cfOrdersRes.orders.forEach(item => {
                     const parsedLogo = item.logo || findGameLogoByName(item.game || item.title);
@@ -15726,6 +15711,8 @@
                     const rawTime = item.createdAt ? Number(item.createdAt) : Date.now();
                     const hasPassword = !!(item.accPass || item.pass || item.password || item.accPassword || item.hasPassword);
                     const isQid = !hasPassword || item.isQid || (item.loginMethod === 'qid') || !!parsedQid;
+                    const isComp = (item.status === 'completed') || (typeof isOrderCompleted === 'function' && isOrderCompleted(item.id));
+                    const isRef = !isComp && ((item.status === 'refunded') || (window._refundedOrdersMap && window._refundedOrdersMap[item.id]));
 
                     orderMap.set(item.id, {
                         ...item,
@@ -15739,7 +15726,7 @@
                         isQid: isQid,
                         game: item.game || item.title || 'Task',
                         title: item.title || item.game || 'Task',
-                        status: item.status || 'pending',
+                        status: isComp ? 'completed' : (isRef ? 'refunded' : (item.status || 'pending')),
                         createdAt: rawTime
                     });
                 });
@@ -15749,37 +15736,22 @@
             if (cfHistRes && cfHistRes.ok && Array.isArray(cfHistRes.history)) {
                 cfHistRes.history.filter(x => x.kind === 'TASK' || x.type === 'order').forEach(cfo => {
                     const prev = orderMap.get(cfo.id) || {};
+                    const finalSt = (prev.status === 'completed' || cfo.status === 'completed')
+                        ? 'completed'
+                        : ((prev.status === 'refunded' || cfo.status === 'refunded') ? 'refunded' : (prev.status || cfo.status || 'pending'));
                     orderMap.set(cfo.id, {
-                        ...prev,
                         ...cfo,
+                        ...prev,
                         id: cfo.id,
                         kind: 'TASK',
-                        status: cfo.status || prev.status || 'pending',
-                        createdAt: cfo.createdAt ? Number(cfo.createdAt) : (prev.createdAt || Date.now())
+                        status: finalSt,
+                        createdAt: prev.createdAt || (cfo.createdAt ? Number(cfo.createdAt) : Date.now())
                     });
                 });
             }
-
-            // Firestore Orders: D1 অনলাইন থাকলে শুধু active pending/paid অর্ডারগুলো ব্যাকআপ হিসেবে মার্জ হবে (যাতে পেমেন্ট করে বের হলেও হিস্ট্রি মিস না হয়, আবার Admin Clear করা পুরোনো হিস্ট্রিও ফিরে না আসে!)
-            const d1OrdOk = Boolean(cfOrdersRes && cfOrdersRes.ok);
-            (fbOrders || []).forEach(fbo => {
-                const st = (fbo.status || 'pending').toString().toLowerCase();
-                if (d1OrdOk && st !== 'pending' && st !== 'paid') return;
-                const existing = orderMap.get(fbo.id) || {};
-                const isComp = (existing.status === 'completed') || (fbo.status === 'completed') || (typeof isOrderCompleted === 'function' && isOrderCompleted(fbo.id));
-                const isRef = !isComp && ((existing.status === 'refunded') || (fbo.status === 'refunded') || (window._refundedOrdersMap && window._refundedOrdersMap[fbo.id]));
-                const finalStatus = isComp ? 'completed' : (isRef ? 'refunded' : (fbo.status || existing.status || 'pending'));
-
-                orderMap.set(fbo.id, {
-                    kind: 'TASK',
-                    ...existing,
-                    ...fbo,
-                    status: finalStatus
-                });
-            });
             const mergedOrders = Array.from(orderMap.values());
 
-            // ডিপোজিট মার্জ
+            // ১০০% Cloudflare D1 ডিপোজিট টেবিল
             const depMap = new Map();
             if (cfDepsRes && cfDepsRes.ok && Array.isArray(cfDepsRes.deposits)) {
                 cfDepsRes.deposits.filter(d => d.uid === targetUid).forEach(d => {
@@ -15800,33 +15772,18 @@
                 cfHistRes.history.filter(x => x.kind === 'TOP-UP' || x.type === 'deposit').forEach(cfd => {
                     const prev = depMap.get(cfd.id) || {};
                     depMap.set(cfd.id, {
-                        ...prev,
                         ...cfd,
+                        ...prev,
                         id: cfd.id,
                         kind: 'TOP-UP',
-                        status: cfd.status || prev.status || 'pending',
-                        createdAt: cfd.createdAt ? Number(cfd.createdAt) : (prev.createdAt || Date.now())
+                        status: prev.status || cfd.status || 'pending',
+                        createdAt: prev.createdAt || (cfd.createdAt ? Number(cfd.createdAt) : Date.now())
                     });
                 });
             }
-            const d1DepOk = Boolean(cfDepsRes && cfDepsRes.ok);
-            (deps || []).forEach(fbd => {
-                const st = (fbd.status || 'pending').toString().toLowerCase();
-                if (d1DepOk && st !== 'pending') return;
-                const existing = depMap.get(fbd.id) || {};
-                const finalStatus = (existing.status === 'approved' || existing.status === 'completed' || existing.status === 'rejected')
-                    ? existing.status
-                    : (fbd.status || existing.status || 'pending');
-                depMap.set(fbd.id, {
-                    kind: 'TOP-UP',
-                    ...existing,
-                    ...fbd,
-                    status: finalStatus
-                });
-            });
             const mergedDeps = Array.from(depMap.values());
 
-            // রিডিম / প্রোমো কোড মার্জ
+            // ১০০% Cloudflare D1 রিডিম / প্রোমো কোড
             const redsMap = new Map();
             if (cfHistRes && cfHistRes.ok && Array.isArray(cfHistRes.history)) {
                 cfHistRes.history.filter(x => x.kind === 'REDEEM' || x.type === 'redeem').forEach(cfr => {
@@ -15838,14 +15795,6 @@
                     });
                 });
             }
-            (fbReds || []).forEach(fbr => {
-                redsMap.set(fbr.id || fbr.code, {
-                    ...fbr,
-                    kind: 'REDEEM',
-                    status: 'approved',
-                    createdAt: fbr.createdAt ? (fbr.createdAt.toDate ? fbr.createdAt.toDate().getTime() : Number(fbr.createdAt)) : Date.now()
-                });
-            });
             const mergedReds = Array.from(redsMap.values());
 
             const nowMs = Date.now();

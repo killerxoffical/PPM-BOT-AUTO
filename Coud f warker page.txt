@@ -1245,19 +1245,76 @@ export default {
 
       // ==================== CLOUDFLARE D1 EDGE WALLET & DATA SHIFT ENGINE ====================
 
-      // 1b. Fetch User Wallet (50 Lakh Daily Free Reads)
+      // 1b. Fetch User Wallet (50 Lakh Daily Free Reads — Unified across Web & App by UID + Email)
       if (path === "/api/wallet" && request.method === "GET") {
-        const uid = url.searchParams.get("uid");
+        const uid = (url.searchParams.get("uid") || "").trim();
+        const emailParam = (url.searchParams.get("email") || "").trim().toLowerCase();
         if (!uid) return json({ ok: false, error: "Missing uid" }, 400);
 
         let row = await env.DB.prepare(`SELECT * FROM user_wallets WHERE uid = ?`).bind(uid).first();
+
+        // If caller is a synthetic sso_ UID and a real Firebase UID exists for this email, return canonical Firebase wallet!
+        if (emailParam && uid.startsWith("sso_")) {
+          const canonical = await env.DB.prepare(`
+            SELECT * FROM user_wallets
+            WHERE LOWER(email) = LOWER(?) AND uid NOT LIKE 'sso_%'
+            ORDER BY balance DESC, updatedAt DESC LIMIT 1
+          `).bind(emailParam).first();
+          if (canonical) {
+            const ssoBal = row ? roundCoin(row.balance || 0) : 0;
+            if (row && ssoBal > 0) {
+              const mergedBal = roundCoin(Number(canonical.balance || 0) + ssoBal);
+              await env.DB.prepare(`UPDATE user_wallets SET balance = ?, realBalance = ?, bonusBalance = 0, updatedAt = ? WHERE uid = ?`)
+                .bind(mergedBal, mergedBal, Date.now(), canonical.uid).run().catch(() => {});
+              await env.DB.prepare(`UPDATE user_wallets SET balance = 0, realBalance = 0, bonusBalance = 0, updatedAt = ? WHERE uid = ?`)
+                .bind(Date.now(), row.uid).run().catch(() => {});
+              canonical.balance = mergedBal;
+            }
+            row = canonical;
+          }
+        }
+
+        // If caller is a real Firebase UID, auto-merge any non-zero legacy sso_ row with the same email into this real UID!
+        const lookupEmail = emailParam || (row && row.email ? String(row.email).trim().toLowerCase() : "");
+        if (lookupEmail && !uid.startsWith("sso_")) {
+          const ssoDup = await env.DB.prepare(`
+            SELECT * FROM user_wallets
+            WHERE LOWER(email) = LOWER(?) AND uid LIKE 'sso_%' AND (balance > 0 OR loyaltyStars > 0 OR tgChatId != '')
+            ORDER BY balance DESC, updatedAt DESC LIMIT 1
+          `).bind(lookupEmail).first();
+          if (ssoDup) {
+            const ssoBal = roundCoin(ssoDup.balance || 0);
+            const curBal = row ? roundCoin(row.balance || 0) : 0;
+            const mergedBal = roundCoin(curBal + ssoBal);
+            const mergedStars = Math.max(Number((row && row.loyaltyStars) || 0), Number(ssoDup.loyaltyStars || 0));
+            const mergedTg = (row && row.tgChatId) || ssoDup.tgChatId || "";
+            if (!row) {
+              await env.DB.prepare(`
+                INSERT INTO user_wallets (uid, name, email, avatar, tgChatId, balance, realBalance, bonusBalance, playPoints, pendingPoints, loyaltyStars, banned, banReason, updatedAt)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?, 0, '', ?)
+                ON CONFLICT(uid) DO UPDATE SET balance = excluded.balance, realBalance = excluded.realBalance, bonusBalance = 0, loyaltyStars = excluded.loyaltyStars, updatedAt = excluded.updatedAt
+              `).bind(uid, ssoDup.name || "User", lookupEmail, ssoDup.avatar || "", mergedTg, mergedBal, mergedBal, mergedStars, Date.now()).run().catch(() => {});
+              row = await env.DB.prepare(`SELECT * FROM user_wallets WHERE uid = ?`).bind(uid).first();
+            } else if (ssoBal > 0 || mergedStars > Number(row.loyaltyStars || 0) || (mergedTg && !row.tgChatId)) {
+              await env.DB.prepare(`
+                UPDATE user_wallets SET balance = ?, realBalance = ?, bonusBalance = 0, loyaltyStars = ?, tgChatId = ?, updatedAt = ? WHERE uid = ?
+              `).bind(mergedBal, mergedBal, mergedStars, mergedTg, Date.now(), uid).run().catch(() => {});
+              row.balance = mergedBal;
+              row.loyaltyStars = mergedStars;
+              row.tgChatId = mergedTg;
+            }
+            await env.DB.prepare(`UPDATE user_wallets SET balance = 0, realBalance = 0, bonusBalance = 0, updatedAt = ? WHERE uid = ?`)
+              .bind(Date.now(), ssoDup.uid).run().catch(() => {});
+          }
+        }
+
         if (!row) {
           await env.DB.prepare(`
-            INSERT INTO user_wallets (uid, balance, realBalance, bonusBalance, playPoints, pendingPoints, loyaltyStars, banned, banReason, updatedAt)
-            VALUES (?, 0, 0, 0, 0, 0, 0, 0, '', ?)
+            INSERT INTO user_wallets (uid, email, balance, realBalance, bonusBalance, playPoints, pendingPoints, loyaltyStars, banned, banReason, updatedAt)
+            VALUES (?, ?, 0, 0, 0, 0, 0, 0, 0, '', ?)
             ON CONFLICT(uid) DO NOTHING
-          `).bind(uid, Date.now()).run();
-          row = { uid, balance: 0, realBalance: 0, bonusBalance: 0, playPoints: 0, pendingPoints: 0, loyaltyStars: 0, banned: 0, banReason: "" };
+          `).bind(uid, lookupEmail || "", Date.now()).run();
+          row = { uid, email: lookupEmail || "", balance: 0, realBalance: 0, bonusBalance: 0, playPoints: 0, pendingPoints: 0, loyaltyStars: 0, banned: 0, banReason: "" };
         }
         row.balance = roundCoin(row.balance);
         row.realBalance = roundCoin(row.balance);
@@ -2769,24 +2826,85 @@ export default {
         });
       }
 
-      // 1e. Auto-Migrate Single User on Login
+      // 1e. Auto-Migrate & Unify Single User on Login (Web + App same canonical UID & D1 balance!)
       if (path === "/api/wallet/sync" && request.method === "POST") {
         const body = await request.json();
         const { uid, name, email, photo, fbBalance, fbTgChatId } = body;
         if (!uid) return json({ ok: false, error: "Missing uid" }, 400);
+        const cleanEmail = String(email || "").trim().toLowerCase();
 
         let w = await env.DB.prepare(`SELECT * FROM user_wallets WHERE uid = ?`).bind(uid).first();
+
+        // If App sent sso_ UID but a real Firebase UID already exists for this email, unify onto the real Firebase UID!
+        if (cleanEmail && String(uid).startsWith("sso_")) {
+          const realRow = await env.DB.prepare(`
+            SELECT * FROM user_wallets
+            WHERE LOWER(email) = LOWER(?) AND uid NOT LIKE 'sso_%'
+            ORDER BY balance DESC, updatedAt DESC LIMIT 1
+          `).bind(cleanEmail).first();
+          if (realRow) {
+            const ssoBal = w ? roundCoin(w.balance || 0) : 0;
+            if (w && ssoBal > 0) {
+              const mergedBal = roundCoin(Number(realRow.balance || 0) + ssoBal);
+              await env.DB.prepare(`UPDATE user_wallets SET balance = ?, realBalance = ?, bonusBalance = 0, updatedAt = ? WHERE uid = ?`)
+                .bind(mergedBal, mergedBal, Date.now(), realRow.uid).run().catch(() => {});
+              await env.DB.prepare(`UPDATE user_wallets SET balance = 0, realBalance = 0, bonusBalance = 0, updatedAt = ? WHERE uid = ?`)
+                .bind(Date.now(), w.uid).run().catch(() => {});
+              realRow.balance = mergedBal;
+            }
+            w = realRow;
+          }
+        }
+
+        // If Web sent real Firebase UID, auto-merge any legacy sso_ balance for this email into the real UID!
+        if (cleanEmail && !String(uid).startsWith("sso_")) {
+          const ssoRow = await env.DB.prepare(`
+            SELECT * FROM user_wallets
+            WHERE LOWER(email) = LOWER(?) AND uid LIKE 'sso_%' AND (balance > 0 OR loyaltyStars > 0 OR tgChatId != '')
+            ORDER BY balance DESC, updatedAt DESC LIMIT 1
+          `).bind(cleanEmail).first();
+          if (ssoRow) {
+            const ssoBal = roundCoin(ssoRow.balance || 0);
+            const curBal = w ? roundCoin(w.balance || 0) : 0;
+            const mergedBal = roundCoin(curBal + ssoBal);
+            const mergedStars = Math.max(Number((w && w.loyaltyStars) || 0), Number(ssoRow.loyaltyStars || 0));
+            const mergedTg = (w && w.tgChatId) || ssoRow.tgChatId || fbTgChatId || "";
+            if (!w) {
+              await env.DB.prepare(`
+                INSERT INTO user_wallets (uid, name, email, avatar, tgChatId, balance, realBalance, bonusBalance, playPoints, pendingPoints, loyaltyStars, banned, updatedAt)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?, 0, ?)
+                ON CONFLICT(uid) DO UPDATE SET balance = excluded.balance, realBalance = excluded.realBalance, bonusBalance = 0, loyaltyStars = excluded.loyaltyStars, updatedAt = excluded.updatedAt
+              `).bind(uid, name || ssoRow.name || "User", cleanEmail, photo || ssoRow.avatar || "", mergedTg, mergedBal, mergedBal, mergedStars, Date.now()).run().catch(() => {});
+              w = await env.DB.prepare(`SELECT * FROM user_wallets WHERE uid = ?`).bind(uid).first();
+            } else {
+              await env.DB.prepare(`
+                UPDATE user_wallets SET balance = ?, realBalance = ?, bonusBalance = 0, loyaltyStars = ?, tgChatId = ?, email = ?, updatedAt = ? WHERE uid = ?
+              `).bind(mergedBal, mergedBal, mergedStars, mergedTg, cleanEmail, Date.now(), uid).run().catch(() => {});
+              w.balance = mergedBal;
+              w.loyaltyStars = mergedStars;
+              w.tgChatId = mergedTg;
+            }
+            await env.DB.prepare(`UPDATE user_wallets SET balance = 0, realBalance = 0, bonusBalance = 0, updatedAt = ? WHERE uid = ?`)
+              .bind(Date.now(), ssoRow.uid).run().catch(() => {});
+          }
+        }
+
         if (!w) {
           const b = roundCoin(fbBalance || 0);
           const tg = fbTgChatId || "";
-
           await env.DB.prepare(`
             INSERT INTO user_wallets (uid, name, email, avatar, tgChatId, balance, realBalance, bonusBalance, playPoints, pendingPoints, loyaltyStars, banned, updatedAt)
             VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, 0, ?)
-          `).bind(uid, name || "User", email || "", photo || "", tg, b, b, Date.now()).run().catch(() => { });
+          `).bind(uid, name || "User", cleanEmail || "", photo || "", tg, b, b, Date.now()).run().catch(() => { });
 
-          w = { uid, name, email, avatar: photo, tgChatId: tg, balance: b, realBalance: b, bonusBalance: 0, playPoints: 0, pendingPoints: 0, loyaltyStars: 0, banned: 0, tgRewardClaimed: 0 };
+          w = { uid, name, email: cleanEmail || "", avatar: photo, tgChatId: tg, balance: b, realBalance: b, bonusBalance: 0, playPoints: 0, pendingPoints: 0, loyaltyStars: 0, banned: 0, tgRewardClaimed: 0 };
+        } else if (cleanEmail && !w.email) {
+          await env.DB.prepare(`UPDATE user_wallets SET email = ? WHERE uid = ?`).bind(cleanEmail, w.uid).run().catch(() => {});
+          w.email = cleanEmail;
         }
+        w.balance = roundCoin(w.balance);
+        w.realBalance = roundCoin(w.balance);
+        w.bonusBalance = 0;
         w.tgRewardClaimed = Number(w.tgRewardClaimed || 0);
         return json({ ok: true, wallet: w });
       }
@@ -3695,14 +3813,16 @@ export default {
         return json({ ok: true, deposit: dep });
       }
 
-      // 8b-2. Direct Set User Balance in Cloudflare D1
+      // 8b-2. Direct Set User Balance in Cloudflare D1 (with Mandatory Coin Audit Ledger Entry!)
       if (path === "/api/wallet/set-balance" && request.method === "POST") {
         const body = await request.json();
         const { uid, balance, loyaltyStars } = body;
         if (!uid) return json({ ok: false, error: "Missing uid" }, 400);
 
+        const now = Date.now();
         let w = await env.DB.prepare(`SELECT * FROM user_wallets WHERE uid = ?`).bind(uid).first();
-        const newBal = roundCoin(balance !== undefined ? balance : (w ? w.balance : 0));
+        const prevBal = roundCoin(w ? (w.balance !== undefined ? w.balance : w.realBalance) : 0);
+        const newBal = roundCoin(balance !== undefined ? balance : prevBal);
         let newStars = loyaltyStars !== undefined ? Number(loyaltyStars) : Number(w ? w.loyaltyStars : 0);
 
         await env.DB.prepare(`
@@ -3714,9 +3834,204 @@ export default {
             bonusBalance = 0,
             loyaltyStars = excluded.loyaltyStars,
             updatedAt = excluded.updatedAt
-        `).bind(uid, newBal, newBal, newStars, Date.now()).run();
+        `).bind(uid, newBal, newBal, newStars, now).run();
 
-        return json({ ok: true, balance: newBal, realBalance: newBal, bonusBalance: 0, loyaltyStars: newStars });
+        // প্রতিটি ব্যালেন্স পরিবর্তনের স্থায়ী হিসাব transactions টেবিলে রেকর্ড করা (যাতে অ্যাডমিনের চোখ থেকে ১টি কয়েনও মিস না হয়!)
+        const delta = roundCoin(newBal - prevBal);
+        if (balance !== undefined && delta !== 0 && body.skipTxLog !== true) {
+          const txId = `SET-${now}-${Math.random().toString(36).substr(2, 5).toUpperCase()}`;
+          const sourceLabel = body.source ? String(body.source) : "Admin Panel";
+          const noteTxt = body.note ? ` | Note: ${String(body.note).slice(0, 120)}` : "";
+          const txKind = body.kind || (delta > 0 ? "ADMIN_SET_ADD" : "ADMIN_SET_DEDUCT");
+          const txTitle = body.title || `${sourceLabel}: Balance Set (${prevBal} ➔ ${newBal} Coins)`;
+          const txInfo = `${sourceLabel} Direct Set | Delta: ${delta > 0 ? "+" : ""}${delta} Coins | Bal: ${prevBal} ➔ ${newBal}${noteTxt}`;
+          await env.DB.prepare(`
+            INSERT OR IGNORE INTO transactions (id, uid, kind, title, game, info, amount, status, previousBalance, balance_before, balance_after, createdAt)
+            VALUES (?, ?, ?, ?, 'WALLET', ?, ?, 'approved', ?, ?, ?, ?)
+          `).bind(txId, uid, txKind, txTitle, txInfo, Math.abs(delta), prevBal, prevBal, newBal, now).run().catch(() => {});
+        }
+
+        return json({ ok: true, balance: newBal, realBalance: newBal, bonusBalance: 0, loyaltyStars: newStars, previousBalance: prevBal, delta });
+      }
+
+      // 8b-2b. Admin Full User Coin Audit Ledger (প্রতিটি কয়েন কোথা থেকে এলো ও কোথায় খরচ হলো তার সম্পূর্ণ হিসাব)
+      if (path === "/api/admin/user-ledger" && request.method === "GET") {
+        const uid = (url.searchParams.get("uid") || "").trim();
+        const limit = Math.min(250, Math.max(10, Number(url.searchParams.get("limit")) || 150));
+        if (!uid) return json({ ok: false, error: "Missing uid" }, 400);
+
+        const [walletRow, txRes, ordRes, depRes] = await Promise.all([
+          env.DB.prepare(`SELECT * FROM user_wallets WHERE uid = ?`).bind(uid).first(),
+          env.DB.prepare(`SELECT * FROM transactions WHERE uid = ? ORDER BY createdAt DESC LIMIT ?`).bind(uid, limit).all(),
+          env.DB.prepare(`SELECT id, game, amount, status, accEmail, gamerName, adminMsg, createdAt, completedAt FROM orders WHERE uid = ? ORDER BY createdAt DESC LIMIT ?`).bind(uid, limit).all(),
+          env.DB.prepare(`SELECT id, method, amount, coins, trxId, status, adminMsg, createdAt FROM deposits WHERE uid = ? ORDER BY createdAt DESC LIMIT ?`).bind(uid, limit).all()
+        ]);
+
+        const ledgerMap = new Map();
+        const txRows = (txRes && txRes.results) || [];
+        for (const t of txRows) {
+          const k = String(t.kind || "TX").toUpperCase();
+          if (k === "QUEST_STAR") continue;
+          const rawAmt = Number(t.amount || 0);
+          const isDebit = (k === "TASK" || k === "TASK_PAY" || k === "ADMIN_DEDUCT" || k === "BOT_DEDUCT" || k === "ADMIN_SET_DEDUCT" || String(t.info || "").includes("(-"));
+          const signedCoins = isDebit ? -Math.abs(rawAmt) : Math.abs(rawAmt);
+          ledgerMap.set(t.id, {
+            id: t.id,
+            kind: k,
+            title: t.title || k,
+            info: t.info || "",
+            amount: Math.abs(rawAmt),
+            signedCoins: roundCoin(signedCoins),
+            status: t.status || "approved",
+            balance_before: t.balance_before !== null && t.balance_before !== undefined ? roundCoin(t.balance_before) : null,
+            balance_after: t.balance_after !== null && t.balance_after !== undefined ? roundCoin(t.balance_after) : null,
+            createdAt: Number(t.createdAt || 0)
+          });
+        }
+
+        // Ensure every D1 deposit (approved) is visible in ledger
+        for (const d of ((depRes && depRes.results) || [])) {
+          if (d.status !== "approved" && d.status !== "completed") continue;
+          if (!ledgerMap.has(d.id)) {
+            const c = roundCoin(d.coins || 0);
+            ledgerMap.set(d.id, {
+              id: d.id,
+              kind: "TOP-UP",
+              title: `Deposit Approved (${d.method || "Wallet"} • ৳${d.amount || 0})`,
+              info: `TrxID: ${d.trxId || "—"} | +${c} Coins`,
+              amount: c,
+              signedCoins: c,
+              status: "approved",
+              balance_before: null,
+              balance_after: null,
+              createdAt: Number(d.createdAt || 0)
+            });
+          }
+        }
+
+        // Ensure every D1 task order (paid/completed/refunded) is visible in ledger
+        for (const o of ((ordRes && ordRes.results) || [])) {
+          if (!ledgerMap.has(o.id)) {
+            const c = roundCoin(o.amount || 0);
+            ledgerMap.set(o.id, {
+              id: o.id,
+              kind: "TASK",
+              title: `Quest Order: ${o.game || "Game"}`,
+              info: `${o.gamerName || o.accEmail || ""} | Status: ${o.status || "pending"}`,
+              amount: c,
+              signedCoins: -Math.abs(c),
+              status: o.status || "pending",
+              balance_before: null,
+              balance_after: null,
+              createdAt: Number(o.createdAt || 0)
+            });
+          }
+        }
+
+        const ledger = Array.from(ledgerMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+        // Exact Coin Source Breakdown Summary
+        const summary = {
+          currentBalance: roundCoin(walletRow ? walletRow.balance : 0),
+          depositCoins: 0,
+          adminAddedCoins: 0,
+          adminDeductedCoins: 0,
+          botAddedCoins: 0,
+          botDeductedCoins: 0,
+          refundCoins: 0,
+          bonusAndTaskCoins: 0,
+          questSpentCoins: 0,
+          totalEntries: ledger.length
+        };
+
+        for (const row of ledger) {
+          const k = String(row.kind || "").toUpperCase();
+          const titleLow = String(row.title || "").toLowerCase();
+          const infoLow = String(row.info || "").toLowerCase();
+          const amt = Math.abs(Number(row.amount || 0));
+
+          if (k === "TOP-UP" || k === "DEPOSIT" || titleLow.includes("deposit") || titleLow.includes("top-up")) {
+            if (row.status === "approved" || row.status === "completed") summary.depositCoins = roundCoin(summary.depositCoins + amt);
+          } else if (k === "REFUND" || k === "AUTO_REFUND" || k === "ADMIN_REFUND" || titleLow.includes("refund") || infoLow.includes("refund") || String(row.id || "").startsWith("REFUND_")) {
+            summary.refundCoins = roundCoin(summary.refundCoins + amt);
+          } else if (k === "BOT_ADD" || titleLow.includes("bot add") || infoLow.includes("telegram bot")) {
+            if (row.signedCoins >= 0) summary.botAddedCoins = roundCoin(summary.botAddedCoins + amt);
+            else summary.botDeductedCoins = roundCoin(summary.botDeductedCoins + amt);
+          } else if (k === "BOT_DEDUCT") {
+            summary.botDeductedCoins = roundCoin(summary.botDeductedCoins + amt);
+          } else if (k === "AD_TASK" || k === "REDEEM" || k === "BONUS" || k === "TG_CONNECT" || titleLow.includes("ad task") || titleLow.includes("bonus") || titleLow.includes("redeem") || titleLow.includes("টেলিগ্রাম কানেক্ট")) {
+            summary.bonusAndTaskCoins = roundCoin(summary.bonusAndTaskCoins + amt);
+          } else if (k === "TASK" || k === "TASK_PAY") {
+            summary.questSpentCoins = roundCoin(summary.questSpentCoins + amt);
+          } else if (k === "ADMIN_CREDIT" || k === "ADMIN_ADD" || k === "ADMIN_SET_ADD") {
+            summary.adminAddedCoins = roundCoin(summary.adminAddedCoins + amt);
+          } else if (k === "ADMIN_DEDUCT" || k === "ADMIN_SET_DEDUCT") {
+            summary.adminDeductedCoins = roundCoin(summary.adminDeductedCoins + amt);
+          }
+        }
+
+        return json({
+          ok: true,
+          wallet: walletRow ? {
+            ...walletRow,
+            balance: roundCoin(walletRow.balance),
+            realBalance: roundCoin(walletRow.balance),
+            bonusBalance: 0
+          } : null,
+          summary,
+          ledger
+        });
+      }
+
+      // 8b-2c. 1-Click Merge Duplicate Email Accounts (sso_... -> Real Firebase UID)
+      if (path === "/api/admin/merge-duplicates" && request.method === "POST") {
+        const ssoRowsRes = await env.DB.prepare(`SELECT * FROM user_wallets WHERE uid LIKE 'sso_%' AND email != ''`).all();
+        const ssoRows = (ssoRowsRes && ssoRowsRes.results) || [];
+        let mergedCount = 0;
+        let movedCoinsTotal = 0;
+        const details = [];
+        const now = Date.now();
+
+        for (const sso of ssoRows) {
+          const em = String(sso.email || "").trim().toLowerCase();
+          if (!em) continue;
+          const realRow = await env.DB.prepare(`
+            SELECT * FROM user_wallets
+            WHERE LOWER(email) = LOWER(?) AND uid NOT LIKE 'sso_%'
+            ORDER BY balance DESC, updatedAt DESC LIMIT 1
+          `).bind(em).first();
+          if (!realRow) continue;
+
+          const ssoBal = roundCoin(sso.balance || 0);
+          const realBal = roundCoin(realRow.balance || 0);
+          const mergedBal = roundCoin(realBal + ssoBal);
+          const mergedStars = Math.max(Number(realRow.loyaltyStars || 0), Number(sso.loyaltyStars || 0));
+          const mergedTg = realRow.tgChatId || sso.tgChatId || "";
+
+          await env.DB.prepare(`
+            UPDATE user_wallets SET balance = ?, realBalance = ?, bonusBalance = 0, loyaltyStars = ?, tgChatId = ?, updatedAt = ? WHERE uid = ?
+          `).bind(mergedBal, mergedBal, mergedStars, mergedTg, now, realRow.uid).run();
+
+          if (ssoBal > 0) {
+            const txId = `MERGE-${now}-${Math.random().toString(36).substr(2, 4).toUpperCase()}`;
+            await env.DB.prepare(`
+              INSERT OR IGNORE INTO transactions (id, uid, kind, title, game, info, amount, status, previousBalance, balance_before, balance_after, createdAt)
+              VALUES (?, ?, 'ADMIN_CREDIT', 'SSO Wallet Merged to Main Account', 'WALLET', ?, ?, 'approved', ?, ?, ?, ?)
+            `).bind(txId, realRow.uid, `Merged ${sso.uid} (+${ssoBal} Coins) into ${realRow.uid} | Bal: ${realBal} ➔ ${mergedBal}`, ssoBal, realBal, realBal, mergedBal, now).run().catch(() => {});
+          }
+
+          // Reassign orders & transactions from sso_ to real UID so history stays unified
+          await env.DB.prepare(`UPDATE orders SET uid = ? WHERE uid = ?`).bind(realRow.uid, sso.uid).run().catch(() => {});
+          await env.DB.prepare(`UPDATE deposits SET uid = ? WHERE uid = ?`).bind(realRow.uid, sso.uid).run().catch(() => {});
+          await env.DB.prepare(`UPDATE transactions SET uid = ? WHERE uid = ?`).bind(realRow.uid, sso.uid).run().catch(() => {});
+          await env.DB.prepare(`DELETE FROM user_wallets WHERE uid = ?`).bind(sso.uid).run().catch(() => {});
+
+          mergedCount++;
+          movedCoinsTotal = roundCoin(movedCoinsTotal + ssoBal);
+          details.push({ email: em, fromUid: sso.uid, toUid: realRow.uid, movedCoins: ssoBal, finalBalance: mergedBal });
+        }
+
+        return json({ ok: true, mergedCount, movedCoinsTotal, details });
       }
 
       // 8b-3. Find User by UID, Email, or Telegram Chat ID in Cloudflare D1
@@ -3727,7 +4042,7 @@ export default {
         const row = await env.DB.prepare(`
           SELECT * FROM user_wallets 
           WHERE uid = ? OR LOWER(email) = LOWER(?) OR tgChatId = ? OR uid LIKE ? OR email LIKE ?
-          ORDER BY updatedAt DESC
+          ORDER BY (CASE WHEN uid LIKE 'sso_%' THEN 1 ELSE 0 END) ASC, balance DESC, updatedAt DESC
           LIMIT 1
         `).bind(q, q, q, `%${q}%`, `%${q}%`).first();
 

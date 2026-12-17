@@ -1746,46 +1746,43 @@ function getJoinKeyboard(userId, refId = null, isVerified = false) {
 }
 
 // ---------------- ADMIN SWIPE-TO-REPLY & COMMAND HANDLERS ----------------
-// Helper: User Dashboard Card Formatter
+// Helper: User Dashboard Card Formatter (100% Unified Cloudflare D1 Balance — No Old Bonus Split)
 function buildUserAdminCard(uid, uData, phoneNo = "") {
     const cleanBal = Math.round(((Number(uData.balance) || 0) + Number.EPSILON) * 100) / 100;
     const isBanned = (uData.banned === true || uData.banned === 1 || uData.banned === "1");
-    const joinDate = uData.createdAt && uData.createdAt.toDate ? uData.createdAt.toDate().toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }) : "—";
+    const joinDate = uData.createdAt && uData.createdAt.toDate
+        ? uData.createdAt.toDate().toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })
+        : (uData.updatedAt ? new Date(Number(uData.updatedAt)).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" }) : "—");
 
     const curStars = Number(uData.loyaltyStars || 0);
-    const realBal = Number(uData.realBalance !== undefined ? uData.realBalance : (uData.balance || 0));
-    const bonusBal = Number(uData.bonusBalance || 0);
     const cleanName = (uData.name || "User").replace(/[<>&]/g, "").trim().slice(0, 30);
     const cleanEmail = (uData.email || "No Email").replace(/[<>&]/g, "").trim();
     const cleanPhone = phoneNo || uData.phone || "Not Shared";
 
-    const text = 
-        `👤 <b>USER PROFILE MANAGEMENT</b>\n\n` +
+    const text =
+        `👤 <b>USER PROFILE MANAGEMENT (D1 LIVE)</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
         `📛 <b>Name:</b> ${cleanName}\n` +
         `📧 <b>Email:</b> <code>${cleanEmail}</code>\n` +
         `🆔 <b>UID:</b> <code>${uid}</code>\n` +
         `📱 <b>Phone:</b> <code>${cleanPhone.startsWith("+") ? cleanPhone : (cleanPhone !== "Not Shared" ? "+" + cleanPhone : cleanPhone)}</code>\n\n` +
-        `💰 <b>Real (Deposit):</b> <code>${realBal} Coins</code>\n` +
-        `🎁 <b>Bonus (Other):</b> <code>${bonusBal} Coins</code>\n` +
-        `🪙 <b>Total Coins:</b> <b>${cleanBal} Coins</b>\n\n` +
-        `🎖️ <b>Loyalty Stars:</b> <b>${curStars} / 10 Stars</b> <i>(Real-এ বাড়ে)</i>\n` +
+        `🪙 <b>Wallet Balance:</b> <b>${cleanBal} PP Coins</b>\n` +
+        `⭐ <b>Loyalty Stars:</b> <b>${curStars} / 10 Stars</b>\n` +
         `✈️ <b>Telegram:</b> ${uData.tgChatId || "Not Connected"}\n` +
-        `📅 <b>Joined:</b> ${joinDate}\n` +
+        `📅 <b>Updated:</b> ${joinDate}\n` +
         `📌 <b>Status:</b> ${isBanned ? "🚫 <b>BANNED</b>" : "✅ <b>ACTIVE</b>"}`;
 
     const keyboard = {
         inline_keyboard: [
             [
                 { text: isBanned ? "✅ Unban User" : "🚫 Ban User", callback_data: `u_toggle_ban:${uid}` },
-                { text: "🔄 Refresh", callback_data: `u_refresh:${uid}` }
+                { text: "🔄 Refresh D1", callback_data: `u_refresh:${uid}` }
             ],
             [
-                { text: "➕ Add Real", callback_data: `u_ask_add_real:${uid}` },
-                { text: "➖ Deduct Real", callback_data: `u_ask_sub_real:${uid}` }
+                { text: "➕ Add Coins", callback_data: `u_ask_add_coin:${uid}` },
+                { text: "➖ Deduct Coins", callback_data: `u_ask_sub_coin:${uid}` }
             ],
             [
-                { text: "➕ Add Bonus", callback_data: `u_ask_add_bonus:${uid}` },
-                { text: "➖ Deduct Bonus", callback_data: `u_ask_sub_bonus:${uid}` }
+                { text: "📜 Coin Audit History", callback_data: `u_ledger:${uid}` }
             ],
             [
                 { text: "⭐ +1 Star", callback_data: `u_mod_star:${uid}:1` },
@@ -1796,6 +1793,9 @@ function buildUserAdminCard(uid, uData, phoneNo = "") {
 
     return { text, reply_markup: keyboard };
 }
+
+// Pending Admin Balance Prompt (chatId -> { uid, mode: 'add'|'sub', at }) so BOTH direct message AND swipe-reply work!
+const pendingAdminCoinPrompt = new Map();
 
 // Web Connect Pending Prompts (userId -> timestamp)
 const pendingWebConnect = new Map();
@@ -2466,6 +2466,117 @@ userNotifyBot.on("message", async (msg) => {
             );
         }
 
+        // অ্যাডমিন ডাইরেক্ট পেন্ডিং কয়েন ইনপুট (swipe-reply ছাড়া সরাসরি সংখ্যা লিখলেও কাজ করবে!)
+        if (isFromAdmin && pendingAdminCoinPrompt.has(String(chatId)) && !text.startsWith("/") && !replyTo) {
+            const pAct = pendingAdminCoinPrompt.get(String(chatId));
+            if (Date.now() - pAct.at < 5 * 60 * 1000) {
+                const rawVal = parseFloat(text);
+                if (!isNaN(rawVal) && rawVal !== 0) {
+                    pendingAdminCoinPrompt.delete(String(chatId));
+                    const absVal = Math.abs(rawVal);
+                    const isSub = (pAct.mode === "sub" || rawVal < 0);
+                    const changeAmt = isSub ? -absVal : absVal;
+                    const targetUid = pAct.uid;
+                    try {
+                        const cfRes = await cfFetch(`${CF_API}/api/wallet/credit`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                                uid: targetUid,
+                                coins: changeAmt,
+                                type: "real",
+                                byAdmin: true,
+                                kind: isSub ? "BOT_DEDUCT" : "BOT_ADD",
+                                title: isSub ? `Telegram Bot Deduct (-${absVal} Coins)` : `Telegram Bot Add (+${absVal} Coins)`,
+                                info: `Telegram Bot Admin (${fromId}) | ${isSub ? "-" : "+"}${absVal} Coins`
+                            })
+                        });
+                        const cfData = await cfRes.json().catch(() => null);
+                        if (!cfData || !cfData.ok) {
+                            return userNotifyBot.sendMessage(chatId, `❌ কয়েন আপডেট ব্যর্থ: ${(cfData && cfData.error) || "D1 Error"}`, { parse_mode: "HTML" });
+                        }
+                        const newTotal = cfData.balance;
+                        const prevTotal = cfData.previousBalance !== undefined ? cfData.previousBalance : "—";
+                        const userFreshRes = await cfFetch(`${CF_API}/api/user/find?q=${encodeURIComponent(targetUid)}`);
+                        const userFreshData = await userFreshRes.json().catch(() => null);
+                        const uObj = (userFreshData && userFreshData.user) ? userFreshData.user : { uid: targetUid, balance: newTotal };
+                        const card = buildUserAdminCard(targetUid, uObj);
+                        await userNotifyBot.sendMessage(chatId,
+                            `✅ <b>ব্যালেন্স আপডেট সফল (Cloudflare D1)!</b>\n🪙 পরিবর্তন: <b>${isSub ? "-" : "+"}${absVal} Coins</b>\n📊 হিসাব: <b>${prevTotal} ➔ ${newTotal} PP Coins</b>\n📝 অডিট লগে সেভ হয়েছে।`,
+                            { parse_mode: "HTML", reply_to_message_id: msg.message_id }
+                        );
+                        return userNotifyBot.sendMessage(chatId, card.text, { parse_mode: "HTML", reply_markup: card.reply_markup });
+                    } catch (e) {
+                        return userNotifyBot.sendMessage(chatId, `❌ এরর: ${safeTgHtml(e.message)}`, { parse_mode: "HTML" });
+                    }
+                }
+            } else {
+                pendingAdminCoinPrompt.delete(String(chatId));
+            }
+        }
+
+        // অ্যাডমিন ডাইরেক্ট শর্টকাট কমান্ড: /addcoin <email/uid> <amount>, /subcoin <email/uid> <amount>, /history <email/uid>
+        if (isFromAdmin && /^\/(addcoin|subcoin|setcoin|history)\s+/i.test(text)) {
+            const parts = text.trim().split(/\s+/);
+            const cmd = parts[0].toLowerCase();
+            const qTarget = parts[1] || "";
+            const amtArg = parseFloat(parts[2]);
+            try {
+                const fRes = await cfFetch(`${CF_API}/api/user/find?q=${encodeURIComponent(qTarget)}`);
+                const fData = await fRes.json().catch(() => null);
+                if (!fData || !fData.ok || !fData.user) {
+                    return userNotifyBot.sendMessage(chatId, `❌ <code>${safeTgHtml(qTarget)}</code> দিয়ে Cloudflare D1-এ কোনো ইউজার পাওয়া যায়নি।`, { parse_mode: "HTML" });
+                }
+                const targetUid = fData.user.uid;
+                if (cmd === "/history") {
+                    const lRes = await cfFetch(`${CF_API}/api/admin/user-ledger?uid=${encodeURIComponent(targetUid)}&limit=15`);
+                    const lData = await lRes.json().catch(() => null);
+                    if (!lData || !lData.ok) return userNotifyBot.sendMessage(chatId, "❌ অডিট হিস্ট্রি লোড করা যায়নি।");
+                    const s = lData.summary || {};
+                    let msgL = `📜 <b>COIN AUDIT LEDGER</b>\n👤 ${safeTgHtml(fData.user.name || "User")} (<code>${safeTgHtml(fData.user.email || targetUid)}</code>)\n━━━━━━━━━━━━━━━━━━━━━━\n` +
+                        `🪙 <b>বর্তমান ব্যালেন্স:</b> <b>${s.currentBalance || 0} Coins</b>\n` +
+                        `💳 Deposit: +${s.depositCoins || 0} | 🛠️ Admin: +${s.adminAddedCoins || 0} / -${s.adminDeductedCoins || 0}\n` +
+                        `🤖 Bot: +${s.botAddedCoins || 0} / -${s.botDeductedCoins || 0} | ↩️ Refund: +${s.refundCoins || 0}\n` +
+                        `🎁 Bonus/Task: +${s.bonusAndTaskCoins || 0} | 🎮 Quest Spent: -${s.questSpentCoins || 0}\n━━━━━━━━━━━━━━━━━━━━━━\n`;
+                    (lData.ledger || []).slice(0, 10).forEach((r, idx) => {
+                        const sign = r.signedCoins >= 0 ? `+${r.signedCoins}` : `${r.signedCoins}`;
+                        msgL += `${idx + 1}. <b>${sign}</b> • ${safeTgHtml(r.title)}\n`;
+                    });
+                    return userNotifyBot.sendMessage(chatId, msgL, { parse_mode: "HTML" });
+                }
+                if (isNaN(amtArg) || (cmd !== "/setcoin" && amtArg <= 0) || (cmd === "/setcoin" && amtArg < 0)) {
+                    return userNotifyBot.sendMessage(chatId, `💡 সঠিক নিয়ম:\n<code>/addcoin email@gmail.com 10</code>\n<code>/subcoin email@gmail.com 5</code>\n<code>/setcoin email@gmail.com 25</code>\n<code>/history email@gmail.com</code>`, { parse_mode: "HTML" });
+                }
+                if (cmd === "/setcoin") {
+                    const sRes = await cfFetch(`${CF_API}/api/wallet/set-balance`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ uid: targetUid, balance: amtArg, source: "Telegram Bot", note: `Bot /setcoin by ${fromId}` })
+                    });
+                    const sData = await sRes.json().catch(() => null);
+                    return userNotifyBot.sendMessage(chatId, `✅ <b>ব্যালেন্স সেট সফল!</b>\n👤 ${safeTgHtml(fData.user.name || targetUid)}\n📊 <b>${sData && sData.previousBalance !== undefined ? sData.previousBalance : "—"} ➔ ${sData ? sData.balance : amtArg} PP Coins</b>`, { parse_mode: "HTML" });
+                }
+                const isSub = (cmd === "/subcoin");
+                const cRes = await cfFetch(`${CF_API}/api/wallet/credit`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        uid: targetUid,
+                        coins: isSub ? -Math.abs(amtArg) : Math.abs(amtArg),
+                        type: "real",
+                        byAdmin: true,
+                        kind: isSub ? "BOT_DEDUCT" : "BOT_ADD",
+                        title: isSub ? `Telegram Bot Deduct (-${Math.abs(amtArg)} Coins)` : `Telegram Bot Add (+${Math.abs(amtArg)} Coins)`,
+                        info: `Telegram Bot Command (${cmd}) by ${fromId}`
+                    })
+                });
+                const cData = await cRes.json().catch(() => null);
+                return userNotifyBot.sendMessage(chatId, `✅ <b>কয়েন আপডেট সফল (D1)!</b>\n👤 ${safeTgHtml(fData.user.name || targetUid)}\n🪙 পরিবর্তন: <b>${isSub ? "-" : "+"}${Math.abs(amtArg)} Coins</b>\n📊 <b>${cData && cData.previousBalance !== undefined ? cData.previousBalance : "—"} ➔ ${cData ? cData.balance : "—"} PP Coins</b>`, { parse_mode: "HTML" });
+            } catch (err) {
+                return userNotifyBot.sendMessage(chatId, `❌ কমান্ড এরর: ${safeTgHtml(err.message)}`, { parse_mode: "HTML" });
+            }
+        }
+
         // অ্যাডমিন প্যানেল রিপ্লাই হ্যান্ডলার (আইডি বা ইউজারনেম দিয়ে সাথে সাথে রিসেট / প্রবাসী নম্বর অনুমোদন)
         if (replyTo && replyTo.text && isFromAdmin) {
             const repText = replyTo.text;
@@ -2573,71 +2684,42 @@ userNotifyBot.on("message", async (msg) => {
                     if (isAdd || isSub) {
                         const absVal = Math.abs(rawVal);
                         const changeAmt = isSub ? -absVal : absVal;
-                        const isTargetReal = repText.includes("[REAL]") || repText.includes("REAL") || repText.includes("রিয়েল");
-                        const coinType = isTargetReal ? "real" : "bonus";
+                        pendingAdminCoinPrompt.delete(String(chatId));
 
-                        // ১. ফায়ারস্টোর থেকে বর্তমান ইউজার ব্যালেন্স আনা
-                        let curReal = 0, curBonus = 0, newTotal = 0;
+                        // ১০০% Cloudflare D1-এ সরাসরি ইউনিফাইড কয়েন যোগ/কাটা + স্থায়ী অডিট লগ (কোনো পুরোনো Bonus/Firestore মিক্স নয়!)
+                        let newTotal = 0, prevTotal = 0;
                         try {
-                            const uDoc = await db.collection("users").doc(targetUid).get();
-                            const uData = (uDoc.exists ? uDoc.data() : {}) || {};
-                            curReal = Number(uData.realBalance !== undefined ? uData.realBalance : (uData.balance || 0));
-                            curBonus = Number(uData.bonusBalance || 0);
-
-                            if (coinType === "real") {
-                                curReal = Math.max(0, Math.round((curReal + changeAmt + Number.EPSILON) * 100) / 100);
-                            } else {
-                                curBonus = Math.max(0, Math.round((curBonus + changeAmt + Number.EPSILON) * 100) / 100);
+                            const cfRes = await cfFetch(`${CF_API}/api/wallet/credit`, {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                    uid: targetUid,
+                                    coins: changeAmt,
+                                    type: "real",
+                                    byAdmin: true,
+                                    kind: isSub ? "BOT_DEDUCT" : "BOT_ADD",
+                                    title: isSub ? `Telegram Bot Deduct (-${absVal} Coins)` : `Telegram Bot Add (+${absVal} Coins)`,
+                                    info: `Telegram Bot Admin (${fromId}) | ${isSub ? "-" : "+"}${absVal} Coins`
+                                })
+                            });
+                            const cfData = await cfRes.json().catch(() => null);
+                            if (!cfData || !cfData.ok) {
+                                return userNotifyBot.sendMessage(chatId, `❌ D1 ব্যালেন্স আপডেট ব্যর্থ: ${(cfData && cfData.error) || "Error"}`, { parse_mode: "HTML" });
                             }
-                            newTotal = Math.round((curReal + curBonus + Number.EPSILON) * 100) / 100;
-
-                            await db.collection("users").doc(targetUid).set({
-                                realBalance: curReal,
-                                bonusBalance: curBonus,
-                                balance: newTotal,
-                                uid: targetUid
-                            }, { merge: true });
-                        } catch (fsErr) {
-                            console.warn("Firestore update warn:", fsErr);
+                            newTotal = cfData.balance;
+                            prevTotal = cfData.previousBalance !== undefined ? cfData.previousBalance : newTotal;
+                        } catch (e) {
+                            return userNotifyBot.sendMessage(chatId, `❌ নেটওয়ার্ক এরর: ${safeTgHtml(e.message)}`, { parse_mode: "HTML" });
                         }
 
-                        // ২. Cloudflare D1-এ ব্যালেন্স আপডেট ও সিঙ্ক (মাইনাস ব্যালেন্স কাটার জন্য set-balance নিশ্চিত করা)
-                        try {
-                            if (changeAmt < 0) {
-                                const cfRes = await cfFetch(`${CF_API}/api/wallet/set-balance`, {
-                                    method: "POST",
-                                    headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({ uid: targetUid, balance: newTotal, realBalance: curReal, bonusBalance: curBonus })
-                                });
-                                const cfData = await cfRes.json();
-                                if (cfData && cfData.ok) {
-                                    newTotal = cfData.balance;
-                                    curReal = cfData.realBalance;
-                                    curBonus = cfData.bonusBalance;
-                                }
-                            } else {
-                                const cfRes = await cfFetch(`${CF_API}/api/wallet/credit`, {
-                                    method: "POST",
-                                    headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({ uid: targetUid, coins: changeAmt, type: coinType })
-                                });
-                                const cfData = await cfRes.json();
-                                if (cfData && cfData.ok) {
-                                    newTotal = cfData.balance;
-                                    curReal = cfData.realBalance;
-                                    curBonus = cfData.bonusBalance;
-                                }
-                            }
-                        } catch (e) {}
-
-                        // ৩. সাথে সাথে ফ্রেশ ইউজার কার্ড তৈরি করে পাঠানো
+                        // সাথে সাথে ফ্রেশ D1 ইউজার কার্ড তৈরি করে পাঠানো
                         const userFreshRes = await cfFetch(`${CF_API}/api/user/find?q=${encodeURIComponent(targetUid)}`);
                         const userFreshData = await userFreshRes.json().catch(() => null);
-                        const uObj = (userFreshData && userFreshData.user) ? userFreshData.user : { uid: targetUid, balance: newTotal, realBalance: curReal, bonusBalance: curBonus };
+                        const uObj = (userFreshData && userFreshData.user) ? userFreshData.user : { uid: targetUid, balance: newTotal };
                         const card = buildUserAdminCard(targetUid, uObj);
 
                         await userNotifyBot.sendMessage(chatId,
-                            `✅ <b>ব্যালেন্স আপডেট সফল!</b> [${isTargetReal ? 'REAL' : 'BONUS'}] ব্যালেন্সে <b>${isSub ? '-' : '+'}${absVal} Coins</b> হয়েছে।\n💰 Real: <b>${curReal}</b> | 🎁 Bonus: <b>${curBonus}</b>\n🪙 বর্তমান মোট: <b>${newTotal} Coins</b>`,
+                            `✅ <b>ব্যালেন্স আপডেট সফল (Cloudflare D1)!</b>\n🪙 পরিবর্তন: <b>${isSub ? '-' : '+'}${absVal} Coins</b>\n📊 ব্যালেন্স: <b>${prevTotal} ➔ ${newTotal} PP Coins</b>\n📝 অডিট হিস্ট্রিতে রেকর্ড হয়েছে।`,
                             { parse_mode: "HTML", reply_to_message_id: msg.message_id }
                         );
 
@@ -3995,44 +4077,57 @@ userNotifyBot.on("callback_query", async (query) => {
             }
         }
 
-        if (data.startsWith("u_ask_add_real:")) {
+        if (data.startsWith("u_ask_add_coin:") || data.startsWith("u_ask_add_real:") || data.startsWith("u_ask_add_bonus:")) {
             if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "⛔ Admin access only!", show_alert: true });
-            const targetUid = data.replace("u_ask_add_real:", "").trim();
+            const targetUid = data.split(":").slice(1).join(":").trim();
+            pendingAdminCoinPrompt.set(String(chatId), { uid: targetUid, mode: "add", at: Date.now() });
             await userNotifyBot.answerCallbackQuery(query.id);
             return userNotifyBot.sendMessage(chatId,
-                `➕ <b>ব্যালেন্স যোগ করুন [REAL]</b>\n🆔 <b>UID:</b> <code>${targetUid}</code>\n\nকত রিয়েল কয়েন যোগ করতে চান? সংখ্যাটি লিখে এই মেসেজে Reply দিন (যেমন: 10 বা 50):`,
+                `➕ <b>কয়েন যোগ করুন (PP Coins)</b>\n🆔 <b>UID:</b> <code>${targetUid}</code>\n\nকত কয়েন যোগ করতে চান? সংখ্যাটি লিখুন বা Reply দিন (যেমন: 10 বা 50):`,
                 { parse_mode: "HTML", reply_markup: { force_reply: true, selective: true } }
             );
         }
 
-        if (data.startsWith("u_ask_sub_real:")) {
+        if (data.startsWith("u_ask_sub_coin:") || data.startsWith("u_ask_sub_real:") || data.startsWith("u_ask_sub_bonus:")) {
             if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "⛔ Admin access only!", show_alert: true });
-            const targetUid = data.replace("u_ask_sub_real:", "").trim();
+            const targetUid = data.split(":").slice(1).join(":").trim();
+            pendingAdminCoinPrompt.set(String(chatId), { uid: targetUid, mode: "sub", at: Date.now() });
             await userNotifyBot.answerCallbackQuery(query.id);
             return userNotifyBot.sendMessage(chatId,
-                `➖ <b>ব্যালেন্স কাটুন [REAL]</b>\n🆔 <b>UID:</b> <code>${targetUid}</code>\n\nকত রিয়েল কয়েন কাটতে চান? সংখ্যাটি লিখে এই মেসেজে Reply দিন (যেমন: 5 বা 20):`,
+                `➖ <b>কয়েন কাটুন (PP Coins)</b>\n🆔 <b>UID:</b> <code>${targetUid}</code>\n\nকত কয়েন কাটতে চান? সংখ্যাটি লিখুন বা Reply দিন (যেমন: 5 বা 20):`,
                 { parse_mode: "HTML", reply_markup: { force_reply: true, selective: true } }
             );
         }
 
-        if (data.startsWith("u_ask_add_bonus:")) {
+        if (data.startsWith("u_ledger:")) {
             if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "⛔ Admin access only!", show_alert: true });
-            const targetUid = data.replace("u_ask_add_bonus:", "").trim();
-            await userNotifyBot.answerCallbackQuery(query.id);
-            return userNotifyBot.sendMessage(chatId,
-                `➕ <b>ব্যালেন্স যোগ করুন [BONUS]</b>\n🆔 <b>UID:</b> <code>${targetUid}</code>\n\nকত বোনাস কয়েন যোগ করতে চান? সংখ্যাটি লিখে এই মেসেজে Reply দিন (যেমন: 5 বা 10):`,
-                { parse_mode: "HTML", reply_markup: { force_reply: true, selective: true } }
-            );
-        }
-
-        if (data.startsWith("u_ask_sub_bonus:")) {
-            if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "⛔ Admin access only!", show_alert: true });
-            const targetUid = data.replace("u_ask_sub_bonus:", "").trim();
-            await userNotifyBot.answerCallbackQuery(query.id);
-            return userNotifyBot.sendMessage(chatId,
-                `➖ <b>ব্যালেন্স কাটুন [BONUS]</b>\n🆔 <b>UID:</b> <code>${targetUid}</code>\n\nকত বোনাস কয়েন কাটতে চান? সংখ্যাটি লিখে এই মেসেজে Reply দিন (যেমন: 5 বা 10):`,
-                { parse_mode: "HTML", reply_markup: { force_reply: true, selective: true } }
-            );
+            const targetUid = data.replace("u_ledger:", "").trim();
+            await userNotifyBot.answerCallbackQuery(query.id, { text: "Loading Coin Audit..." });
+            try {
+                const lRes = await cfFetch(`${CF_API}/api/admin/user-ledger?uid=${encodeURIComponent(targetUid)}&limit=15`);
+                const lData = await lRes.json().catch(() => null);
+                if (!lData || !lData.ok) return userNotifyBot.sendMessage(chatId, "❌ অডিট হিস্ট্রি লোড করা যায়নি।");
+                const s = lData.summary || {};
+                const w = lData.wallet || {};
+                let msgL = `📜 <b>COIN AUDIT LEDGER (D1)</b>\n👤 <b>${safeTgHtml(w.name || "User")}</b> (<code>${safeTgHtml(w.email || targetUid)}</code>)\n━━━━━━━━━━━━━━━━━━━━━━\n` +
+                    `🪙 <b>বর্তমান ব্যালেন্স:</b> <b>${s.currentBalance || 0} Coins</b>\n` +
+                    `💳 Deposit: <b>+${s.depositCoins || 0}</b>\n` +
+                    `🛠️ Admin Panel: <b>+${s.adminAddedCoins || 0}</b> / <b>-${s.adminDeductedCoins || 0}</b>\n` +
+                    `🤖 Telegram Bot: <b>+${s.botAddedCoins || 0}</b> / <b>-${s.botDeductedCoins || 0}</b>\n` +
+                    `↩️ Refund (Auto/Admin): <b>+${s.refundCoins || 0}</b>\n` +
+                    `🎁 Ad Task / Bonus: <b>+${s.bonusAndTaskCoins || 0}</b>\n` +
+                    `🎮 Quest Spent: <b>-${s.questSpentCoins || 0}</b>\n━━━━━━━━━━━━━━━━━━━━━━\n`;
+                const items = (lData.ledger || []).slice(0, 10);
+                if (!items.length) msgL += `<i>কোনো কয়েন হিস্ট্রি পাওয়া যায়নি।</i>`;
+                else items.forEach((r, idx) => {
+                    const sign = r.signedCoins >= 0 ? `+${r.signedCoins}` : `${r.signedCoins}`;
+                    const ba = (r.balance_before !== null && r.balance_after !== null) ? ` (${r.balance_before}➔${r.balance_after})` : "";
+                    msgL += `${idx + 1}. <b>${sign}</b>${ba} • ${safeTgHtml(r.title)}\n`;
+                });
+                return userNotifyBot.sendMessage(chatId, msgL, { parse_mode: "HTML" });
+            } catch (e) {
+                return userNotifyBot.sendMessage(chatId, `❌ Error: ${safeTgHtml(e.message)}`);
+            }
         }
 
         if (data.startsWith("u_mod_star:")) {
@@ -4075,18 +4170,21 @@ userNotifyBot.on("callback_query", async (query) => {
         if (data.startsWith("u_refresh:")) {
             if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "⛔ Admin access only!", show_alert: true });
             const targetUid = data.replace("u_refresh:", "").trim();
-            const uSnap = await db.collection("users").doc(targetUid).get();
-            if (uSnap.exists) {
-                await userNotifyBot.answerCallbackQuery(query.id, { text: "Refreshed! 🔄" });
-                const card = buildUserAdminCard(targetUid, uSnap.data());
-                return userNotifyBot.editMessageText(card.text, {
-                    chat_id: chatId,
-                    message_id: query.message.message_id,
-                    parse_mode: "HTML",
-                    reply_markup: card.reply_markup
-                });
-            }
-            return userNotifyBot.answerCallbackQuery(query.id, { text: "User not found" });
+            try {
+                const cfRes = await cfFetch(`${CF_API}/api/user/find?q=${encodeURIComponent(targetUid)}`);
+                const cfData = await cfRes.json().catch(() => null);
+                if (cfData && cfData.ok && cfData.user) {
+                    await userNotifyBot.answerCallbackQuery(query.id, { text: "Refreshed from D1! 🔄" });
+                    const card = buildUserAdminCard(targetUid, cfData.user);
+                    return userNotifyBot.editMessageText(card.text, {
+                        chat_id: chatId,
+                        message_id: query.message.message_id,
+                        parse_mode: "HTML",
+                        reply_markup: card.reply_markup
+                    }).catch(() => {});
+                }
+            } catch (e) {}
+            return userNotifyBot.answerCallbackQuery(query.id, { text: "User not found in D1" });
         }
 
         if (data.startsWith("u_view:")) {
