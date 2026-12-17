@@ -16721,81 +16721,9 @@
 
         let _checkingLdrRollover = false;
         async function checkMonthlyLeaderboardRollover() {
-            if (_checkingLdrRollover) return;
-            try {
-                if (!window.FB || !window.FB.db) return;
-                const now = new Date();
-                const curMonthKey = now.toISOString().slice(0, 7);
-                // Calculate previous month key
-                const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-                const prevMonthKey = prevDate.toISOString().slice(0, 7);
-
-                const seasonRef = window.FB.doc(window.FB.db, 'config', 'leaderboardSeason');
-                const seasonSnap = await window.FB.getDoc(seasonRef).catch(() => null);
-                const sData = seasonSnap && seasonSnap.exists() ? seasonSnap.data() : {};
-
-                // If already processed and rewarded for previous month, skip
-                if (sData.lastRewardedMonth === prevMonthKey) return;
-
-                _checkingLdrRollover = true;
-
-                // Query users to find previous month's Top 1
-                const snap = await window.FB.getDocs(window.FB.query(window.FB.collection(window.FB.db, 'users'), window.FB.limit(100))).catch(() => null);
-                if (!snap) return;
-
-                let topWinner = null;
-                snap.forEach(docSnap => {
-                    const d = docSnap.data();
-                    const mKey = d.monthlyPointsMonth || d.monthlyTasksMonth;
-                    if (mKey === prevMonthKey) {
-                        const pts = Number(d.monthlyPoints || 0);
-                        if (pts > 0 && (!topWinner || pts > topWinner.points)) {
-                            topWinner = {
-                                uid: docSnap.id,
-                                name: d.name || d.displayName || 'Top User',
-                                points: pts
-                            };
-                        }
-                    }
-                });
-
-                if (topWinner && topWinner.uid) {
-                    // Award 10 Coins to Top 1 Winner strictly in Cloudflare D1 Master Wallet
-                    await fetch(`${CF_API}/api/wallet/credit`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ uid: topWinner.uid, coins: 10, type: 'real', title: 'Leaderboard #1 Prize (10 Coins)' })
-                    }).catch(() => { });
-
-                    await window.FB.addDoc(window.FB.collection(window.FB.db, 'transactions'), {
-                        uid: topWinner.uid,
-                        type: 'leaderboard_top1_prize',
-                        amount: 10,
-                        title: 'লিডারবোর্ড ১ম পুরষ্কার (১০ কয়েন)',
-                        note: `${prevMonthKey} সিজনে শীর্ষ #১ স্থান অধিকার করায় ১০ কয়েন পুরষ্কার`,
-                        createdAt: new Date()
-                    }).catch(() => { });
-
-                    const myUid = (window.FB && window.FB.auth && window.FB.auth.currentUser && window.FB.auth.currentUser.uid) || (window.ppfb && window.ppfb.user && window.ppfb.user.uid);
-                    if (myUid === topWinner.uid) {
-                        toast('🎉 অভিনন্দন! গত মাসের লিডারবোর্ডে ১ম স্থান অর্জন করায় আপনি ১০ কয়েন পুরষ্কার পেয়েছেন!');
-                    }
-                }
-
-                await window.FB.setDoc(seasonRef, {
-                    lastRewardedMonth: prevMonthKey,
-                    lastWinnerUid: topWinner ? topWinner.uid : 'none',
-                    lastWinnerName: topWinner ? topWinner.name : 'none',
-                    lastWinnerPoints: topWinner ? topWinner.points : 0,
-                    rewardedAt: new Date(),
-                    currentSeason: curMonthKey
-                }, { merge: true }).catch(() => { });
-
-            } catch (err) {
-                console.warn('checkMonthlyLeaderboardRollover error:', err);
-            } finally {
-                _checkingLdrRollover = false;
-            }
+            // Disabled client-side auto-crediting to prevent multi-claim exploits.
+            // Monthly #1 10-Coin Prize is strictly awarded once per season from Admin Panel with idempotent txId.
+            return;
         }
         window.checkMonthlyLeaderboardRollover = checkMonthlyLeaderboardRollover;
 

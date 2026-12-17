@@ -438,6 +438,42 @@ let _activeInflight = 0;
 let _leaderboardCache = null;
 let _leaderboardCacheAt = 0;
 let _leaderboardCacheMonth = "";
+let _gatewayLastSeenMem = 0;
+let _gatewayHeartbeatSavedAt = 0;
+const GATEWAY_ONLINE_WINDOW_MS = 3 * 60 * 1000; // 3 minutes online window
+
+async function recordGatewayHeartbeat(db) {
+  const now = Date.now();
+  _gatewayLastSeenMem = now;
+  if (!db || (now - _gatewayHeartbeatSavedAt) < 25000) return;
+  _gatewayHeartbeatSavedAt = now;
+  try {
+    await db.prepare(`CREATE TABLE IF NOT EXISTS system_kv (k TEXT PRIMARY KEY, v TEXT, updatedAt INTEGER)`).run();
+    await db.prepare(`
+      INSERT INTO system_kv (k, v, updatedAt) VALUES ('gateway_last_seen', ?, ?)
+      ON CONFLICT(k) DO UPDATE SET v = excluded.v, updatedAt = excluded.updatedAt
+    `).bind(String(now), now).run();
+  } catch (e) {}
+}
+
+async function getGatewayOnlineStatus(db) {
+  const now = Date.now();
+  let lastSeen = _gatewayLastSeenMem || 0;
+  if (db && (now - lastSeen) > 30000) {
+    try {
+      const row = await db.prepare(`SELECT v, updatedAt FROM system_kv WHERE k = 'gateway_last_seen' LIMIT 1`).first();
+      if (row) {
+        const dbTs = Number(row.updatedAt || row.v || 0);
+        if (dbTs > lastSeen) {
+          lastSeen = dbTs;
+          _gatewayLastSeenMem = dbTs;
+        }
+      }
+    } catch (e) {}
+  }
+  const online = lastSeen > 0 && (now - lastSeen) <= GATEWAY_ONLINE_WINDOW_MS;
+  return { online, lastSeen, ageMs: lastSeen > 0 ? Math.max(0, now - lastSeen) : -1 };
+}
 
 function getClientIp(request) {
   try {
@@ -1051,13 +1087,17 @@ export default {
           }, 400);
         }
 
-        // ২. Check already approved deposit
-        const approvedDep = await env.DB.prepare(`SELECT 1 FROM deposits WHERE trxId = ? AND status = 'approved' LIMIT 1`).bind(trxId).first();
-        if (approvedDep) {
+        // ২. Check already approved OR pending deposit (blocks SAME TrxID across bKash/Nagad/Rocket!)
+        const existingDep = await env.DB.prepare(`SELECT status, method, uid FROM deposits WHERE UPPER(trxId) = ? AND status IN ('approved', 'pending') LIMIT 1`).bind(trxId).first();
+        if (existingDep) {
+          const isPend = existingDep.status === 'pending';
           return json({
             ok: false,
             duplicate: true,
-            error: "⚠️ এই TrxID ইতিমধ্যে ব্যবহার করা হয়েছে! একই TrxID দ্বিতীয়বার গ্রহণযোগ্য নয়।"
+            pending: isPend,
+            error: isPend
+              ? `⏳ এই TrxID ইতিমধ্যেই (${existingDep.method || 'Deposit'}) পেন্ডিং অবস্থায় আছে! একই TrxID দিয়ে আবার bKash/Nagad/Rocket-এ সাবমিট করা যাবে না।`
+              : "⚠️ এই TrxID ইতিমধ্যে ব্যবহার করা হয়েছে! একই TrxID দ্বিতীয়বার গ্রহণযোগ্য নয়।"
           }, 400);
         }
 
@@ -1384,7 +1424,17 @@ export default {
         const { uid, coins, type, playPoints, pendingPoints, loyaltyStarsInc } = body;
         if (!uid) return json({ ok: false, error: "Missing uid" }, 400);
 
-        const reqTxId = (body.txId || body.idempotencyKey || "").toString().trim();
+        // HARD LOCK: Leaderboard 10-Coin Prize can ONLY be awarded by Admin Panel & strictly 1x per month!
+        const rawKindUp = String(body.kind || "").toUpperCase();
+        const rawTitleLow = String(body.title || "").toLowerCase();
+        const isLbPrizeReq = rawKindUp === "LB_PRIZE" || rawTitleLow.includes("leaderboard #1") || rawTitleLow.includes("লিডারবোর্ড ১ম");
+        if (isLbPrizeReq && body.byAdmin !== true) {
+          return json({ ok: false, blocked: true, error: "Leaderboard #1 prize is admin-only and cannot be triggered automatically by client." }, 403);
+        }
+        let reqTxId = (body.txId || body.idempotencyKey || "").toString().trim();
+        if (isLbPrizeReq && !reqTxId) {
+          reqTxId = `LB_PRIZE_${getDhakaMonthKey()}`;
+        }
         if (reqTxId) {
           const dupTx = await env.DB.prepare(`SELECT id FROM transactions WHERE id = ? LIMIT 1`).bind(reqTxId).first();
           if (dupTx) {
@@ -2070,6 +2120,7 @@ export default {
         if (reqSecret !== "PPMOD_GATEWAY_SEC_2025") {
           return json({ ok: false, error: "Unauthorized Gateway App" }, 401);
         }
+        await recordGatewayHeartbeat(env.DB);
 
         const sender = body.sender || "Gateway";
         const message = (body.message || body.raw || "").toString();
@@ -2354,11 +2405,26 @@ export default {
         const smsRow = await env.DB.prepare(`SELECT * FROM gateway_sms WHERE trxId = ? LIMIT 1`).bind(cleanTrx).first();
 
         if (!smsRow) {
+          const gwStatus = await getGatewayOnlineStatus(env.DB);
+          if (gwStatus.online) {
+            if (depId) {
+              await env.DB.prepare(`DELETE FROM deposits WHERE id = ? AND status = 'pending'`).bind(depId).run().catch(() => {});
+              await env.DB.prepare(`DELETE FROM transactions WHERE id = ? AND status = 'pending'`).bind(depId).run().catch(() => {});
+            }
+            return json({
+              ok: false,
+              autoApproved: false,
+              autoRejected: true,
+              gatewayOnline: true,
+              error: "❌ এই TrxID-র কোনো পেমেন্ট পাওয়া যায়নি! সঠিক TrxID দিন (অথবা টাকা পাঠিয়ে ১০–১৫ সেকেন্ড অপেক্ষা করে আবার চেষ্টা করুন)।"
+            }, 400);
+          }
           return json({
             ok: true,
             autoApproved: false,
             pending: true,
-            message: "⏳ পেমেন্ট এসএমএস সার্ভারে আসার অপেক্ষা চলছে... এসএমএস আসার সাথে সাথেই অটো কয়েন যোগ হবে।"
+            gatewayOnline: false,
+            message: "⏳ অ্যাডমিন পেমেন্ট সার্ভার বর্তমানে অফলাইনে আছে। আপনার ডিপোজিট রিকোয়েস্ট পেন্ডিং রাখা হয়েছে—অ্যাডমিন দ্রুত যাচাই করে কয়েন যোগ করে দেবেন।"
           });
         }
 
@@ -2619,6 +2685,7 @@ export default {
         if (reqSecret !== "PPMOD_GATEWAY_SEC_2025") {
           return json({ ok: false, error: "Unauthorized Gateway" }, 401);
         }
+        await recordGatewayHeartbeat(env.DB);
         const sinceRaw = Number(url.searchParams.get("since") || 0);
         const now = Date.now();
         const cutoff = sinceRaw > 0 ? sinceRaw : (now - 24 * 60 * 60 * 1000);
@@ -3069,6 +3136,18 @@ export default {
           if (!finalAccEmail && ex.email) finalAccEmail = ex.email;
         }
 
+        // Auto-backfill blank email/name on user_wallets so Admin never sees "No email" for active users!
+        const backfillEmail = (body.userEmail || body.email || finalAccEmail || "").trim().toLowerCase();
+        const backfillName = (body.userName || body.name || "").trim();
+        if (backfillEmail || (backfillName && backfillName !== "User")) {
+          await env.DB.prepare(`
+            UPDATE user_wallets
+            SET email = CASE WHEN COALESCE(email, '') = '' AND ? != '' THEN ? ELSE email END,
+                name = CASE WHEN (COALESCE(name, '') = '' OR name = 'User') AND ? != '' THEN ? ELSE name END
+            WHERE uid = ?
+          `).bind(backfillEmail, backfillEmail, backfillName, backfillName, uid).run().catch(() => {});
+        }
+
         await env.DB.prepare(`
           INSERT INTO orders (id, uid, game, logo, accEmail, accPass, userTgId, amount, status, adminMsg, gamerName, orderToken, androidId, createdAt)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)
@@ -3488,15 +3567,15 @@ export default {
         const amt = roundCoin(amount);
         const c = roundCoin(coins || Math.floor(amt / 7) || 3);
 
-        // Strict multi-table duplicate & lock check (prevents double-spend across App & Web!)
-        const [usedRow, existingApp, existingPendOther, smsLocked] = await Promise.all([
+        // Strict multi-table duplicate & lock check (prevents SAME TrxID across bKash/Nagad/Rocket or ANY account!)
+        const isStarsMethod = String(method || "").toLowerCase().includes("star");
+        const [usedRow, existingDepAny, smsLocked] = await Promise.all([
           env.DB.prepare(`SELECT 1 FROM used_trx WHERE UPPER(trxId) = ? LIMIT 1`).bind(cleanTrx).first(),
-          env.DB.prepare(`SELECT 1 FROM deposits WHERE UPPER(trxId) = ? AND status = 'approved' LIMIT 1`).bind(cleanTrx).first(),
-          env.DB.prepare(`SELECT uid FROM deposits WHERE UPPER(trxId) = ? AND status = 'pending' AND uid != ? LIMIT 1`).bind(cleanTrx, uid).first(),
-          env.DB.prepare(`SELECT claimed, claimType FROM gateway_sms WHERE UPPER(trxId) = ? LIMIT 1`).bind(cleanTrx).first()
+          env.DB.prepare(`SELECT id, uid, method, status FROM deposits WHERE UPPER(trxId) = ? AND status IN ('approved', 'pending') LIMIT 1`).bind(cleanTrx).first(),
+          env.DB.prepare(`SELECT * FROM gateway_sms WHERE UPPER(trxId) = ? LIMIT 1`).bind(cleanTrx).first()
         ]);
 
-        if (usedRow || existingApp || (smsLocked && (smsLocked.claimed === 1 || smsLocked.claimType === 'user'))) {
+        if (usedRow || (existingDepAny && existingDepAny.status === 'approved') || (smsLocked && (smsLocked.claimed === 1 || smsLocked.claimType === 'user'))) {
           return json({ ok: false, duplicate: true, error: "⚠️ এই TrxID ইতিমধ্যে ব্যবহার করা হয়েছে! একই TrxID দ্বিতীয়বার গ্রহণযোগ্য নয়।" }, 400);
         }
         if (smsLocked && smsLocked.claimType === 'admin') {
@@ -3505,22 +3584,53 @@ export default {
         if (smsLocked && smsLocked.claimType === 'time_expired') {
           return json({ ok: false, duplicate: true, error: "❌ টাকা পাঠানোর ৩০ মিনিট সময় পার হয়ে গেছে! ৩০ মিনিটের পুরোনো ট্রানজ্যাকশন গ্রহণযোগ্য নয়।" }, 400);
         }
-        if (existingPendOther) {
-          return json({ ok: false, duplicate: true, error: "⚠️ এই TrxID ইতিমধ্যে অন্য একটি অ্যাকাউন্ট থেকে সাবমিট করা আছে!" }, 400);
+        if (existingDepAny && existingDepAny.status === 'pending') {
+          return json({
+            ok: false,
+            duplicate: true,
+            pending: true,
+            error: `⏳ এই TrxID ইতিমধ্যেই (${existingDepAny.method || 'Deposit'}) পেন্ডিং অবস্থায় আছে! একই TrxID দিয়ে bKash/Nagad/Rocket-এ পুনরায় সাবমিট করা যাবে না।`
+          }, 400);
         }
 
+        // Smart Online Auto-Reject vs Offline Pending (For bKash / Nagad / Rocket)
+        if (!isStarsMethod && !smsLocked) {
+          const gwStatus = await getGatewayOnlineStatus(env.DB);
+          if (gwStatus.online) {
+            return json({
+              ok: false,
+              autoRejected: true,
+              gatewayOnline: true,
+              error: "❌ এই TrxID-র কোনো পেমেন্ট পাওয়া যায়নি! সঠিক TrxID দিন (অথবা টাকা পাঠিয়ে ১০–১৫ সেকেন্ড অপেক্ষা করে আবার চেষ্টা করুন)।"
+            }, 400);
+          }
+        }
+
+        // Backfill missing user email/name on user_wallets
+        const cleanDepEmail = String(email || "").trim().toLowerCase();
+        const cleanDepName = String(name || "").trim();
+        if (cleanDepEmail || (cleanDepName && cleanDepName !== "User")) {
+          await env.DB.prepare(`
+            UPDATE user_wallets
+            SET email = CASE WHEN COALESCE(email, '') = '' AND ? != '' THEN ? ELSE email END,
+                name = CASE WHEN (COALESCE(name, '') = '' OR name = 'User') AND ? != '' THEN ? ELSE name END
+            WHERE uid = ?
+          `).bind(cleanDepEmail, cleanDepEmail, cleanDepName, cleanDepName, uid).run().catch(() => {});
+        }
+
+        const safeDepId = isStarsMethod ? depId : `DEP-${cleanTrx}`;
         await env.DB.prepare(`
           INSERT INTO deposits (id, uid, name, email, method, amount, coins, trxId, status, createdAt)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
           ON CONFLICT(id) DO NOTHING
-        `).bind(depId, uid, name || "User", email || "", method || "bKash", amt, c, cleanTrx, now).run();
+        `).bind(safeDepId, uid, name || "User", email || "", method || "bKash", amt, c, cleanTrx, now).run();
 
         await env.DB.prepare(`
           INSERT INTO transactions (id, uid, kind, title, game, info, amount, status, createdAt)
           VALUES (?, ?, 'TOP-UP', ?, ?, ?, ?, 'pending', ?)
           ON CONFLICT(id) DO NOTHING
         `).bind(
-          depId,
+          safeDepId,
           uid,
           `Wallet Top-up (${method || 'bKash'})`,
           `Top-up: ${method || 'bKash'}`,
@@ -3529,10 +3639,13 @@ export default {
           now
         ).run().catch(() => { });
 
-        // Alert admin on Telegram (awaited so CF Worker never drops alert)
-        await sendTelegram(ADMIN_TG_ID, `💰 <b>NEW DEPOSIT REQUEST!</b>\n\n👤 <b>User:</b> ${name || 'User'}\n🆔 <b>UID:</b> <code>${uid}</code>\n📱 <b>Method:</b> ${method || 'bKash'}\n💵 <b>Amount:</b> ৳${amt} (${c} PP Coins)\n🧾 <b>TrxID:</b> <code>${cleanTrx}</code>`);
+        // Alert admin on Telegram (only if SMS not already matched -> genuine offline/Stars pending request)
+        if (isStarsMethod || !smsLocked) {
+          const offlineTag = isStarsMethod ? '' : '\n⚠️ <i>(Gateway App Offline — Manual Review Needed)</i>';
+          await sendTelegram(ADMIN_TG_ID, `💰 <b>NEW PENDING DEPOSIT!</b>\n\n👤 <b>User:</b> ${name || 'User'} (<code>${email || 'No email'}</code>)\n🆔 <b>UID:</b> <code>${uid}</code>\n📱 <b>Method:</b> ${method || 'bKash'}\n💵 <b>Amount:</b> ৳${amt} (${c} PP Coins)\n🧾 <b>TrxID:</b> <code>${cleanTrx}</code>${offlineTag}`);
+        }
 
-        return json({ ok: true, id: depId });
+        return json({ ok: true, id: safeDepId });
       }
 
       // 8a-2. Cloudflare D1 Pending Deposits Fetch
@@ -4102,28 +4215,46 @@ export default {
         const offsetCount = Math.max(0, parseInt(url.searchParams.get("offset") || "0", 10));
         const search = (url.searchParams.get("search") || "").trim();
 
+        const userSelectCols = `
+          u.*,
+          COALESCE(
+            NULLIF(u.email, ''),
+            (SELECT d.email FROM deposits d WHERE d.uid = u.uid AND COALESCE(d.email, '') != '' ORDER BY d.createdAt DESC LIMIT 1),
+            (SELECT o.accEmail FROM orders o WHERE o.uid = u.uid AND COALESCE(o.accEmail, '') != '' ORDER BY o.createdAt DESC LIMIT 1),
+            ''
+          ) AS resolvedEmail,
+          COALESCE(
+            NULLIF(NULLIF(u.name, ''), 'User'),
+            (SELECT d.name FROM deposits d WHERE d.uid = u.uid AND COALESCE(d.name, '') NOT IN ('', 'User') ORDER BY d.createdAt DESC LIMIT 1),
+            u.name,
+            'User'
+          ) AS resolvedName
+        `;
+        const mapCleanUser = (u) => ({
+          ...u,
+          email: u.resolvedEmail || u.email || '',
+          name: u.resolvedName || u.name || 'User',
+          createdAt: u.createdAt || u.updatedAt || null,
+          balance: roundCoin(u.balance),
+          realBalance: roundCoin(u.balance),
+          bonusBalance: 0
+        });
+
         if (search) {
-          const exactUser = await env.DB.prepare(`SELECT * FROM user_wallets WHERE uid = ? OR LOWER(email) = LOWER(?) LIMIT 1`).bind(search, search).first();
+          const exactUser = await env.DB.prepare(`SELECT ${userSelectCols} FROM user_wallets u WHERE u.uid = ? OR LOWER(u.email) = LOWER(?) LIMIT 1`).bind(search, search).first();
           if (exactUser) {
-            exactUser.balance = roundCoin(exactUser.balance);
-            exactUser.realBalance = roundCoin(exactUser.balance);
-            exactUser.bonusBalance = 0;
+            const cleanExact = mapCleanUser(exactUser);
             return json({
               ok: true,
-              users: [exactUser],
+              users: [cleanExact],
               total: 1,
-              totalBalance: exactUser.balance
+              totalBalance: cleanExact.balance
             });
           }
 
           const pattern = `%${search}%`;
-          const { results } = await env.DB.prepare(`SELECT * FROM user_wallets WHERE uid LIKE ? OR LOWER(email) LIKE LOWER(?) OR LOWER(name) LIKE LOWER(?) ORDER BY balance DESC LIMIT ? OFFSET ?`).bind(pattern, pattern, pattern, limitCount, offsetCount).all();
-          const cleanUsers = (results || []).map(u => ({
-            ...u,
-            balance: roundCoin(u.balance),
-            realBalance: roundCoin(u.balance),
-            bonusBalance: 0
-          }));
+          const { results } = await env.DB.prepare(`SELECT ${userSelectCols} FROM user_wallets u WHERE u.uid LIKE ? OR LOWER(u.email) LIKE LOWER(?) OR LOWER(u.name) LIKE LOWER(?) ORDER BY u.balance DESC LIMIT ? OFFSET ?`).bind(pattern, pattern, pattern, limitCount, offsetCount).all();
+          const cleanUsers = (results || []).map(mapCleanUser);
           const sumMatched = roundCoin(cleanUsers.reduce((acc, u) => acc + (Number(u.balance) || 0), 0));
           return json({
             ok: true,
@@ -4133,16 +4264,10 @@ export default {
           });
         }
 
-        const { results } = await env.DB.prepare(`SELECT * FROM user_wallets ORDER BY balance DESC LIMIT ? OFFSET ?`).bind(limitCount, offsetCount).all();
+        const { results } = await env.DB.prepare(`SELECT ${userSelectCols} FROM user_wallets u ORDER BY u.balance DESC LIMIT ? OFFSET ?`).bind(limitCount, offsetCount).all();
         const totalRow = await env.DB.prepare(`SELECT COUNT(*) as total, SUM(balance) as totalBal FROM user_wallets`).first();
 
-        const cleanUsers = (results || []).map(u => ({
-          ...u,
-          createdAt: u.createdAt || u.updatedAt || null,
-          balance: roundCoin(u.balance),
-          realBalance: roundCoin(u.balance),
-          bonusBalance: 0
-        }));
+        const cleanUsers = (results || []).map(mapCleanUser);
 
         return json({
           ok: true,
