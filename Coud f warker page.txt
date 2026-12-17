@@ -2711,26 +2711,45 @@ export default {
         }
       }
 
-      // 1d-claim. Admin Manual Claim or 1-Click Personal Lock Single SMS
+      // 1d-claim. Admin Manual Claim or 1-Click Personal Lock Single SMS (Works even if SMS hasn't arrived yet!)
       if (path === "/api/gateway/admin-claim" && request.method === "POST") {
         const body = await request.json().catch(() => ({}));
-        const { trxId, uid, targetUid, coins, adminName, adminEmail, lockOnly, reason } = body;
+        const { trxId, uid, targetUid, coins, adminName, adminEmail, lockOnly, reason, amount, method } = body;
         const cleanTrx = (trxId || "").trim().toUpperCase();
-        if (!cleanTrx) return json({ ok: false, error: "Missing trxId" }, 400);
+        if (!cleanTrx) return json({ ok: false, error: "TrxID প্রদান করা বাধ্যতামূলক।" }, 400);
 
         const now = Date.now();
         const userUid = lockOnly ? "" : (targetUid || uid || "").trim();
 
-        const smsRow = await env.DB.prepare(`SELECT * FROM gateway_sms WHERE trxId = ? LIMIT 1`).bind(cleanTrx).first();
-        if (!smsRow) return json({ ok: false, error: "SMS not found" }, 404);
+        const [smsRow, usedRow, approvedDep] = await Promise.all([
+          env.DB.prepare(`SELECT * FROM gateway_sms WHERE UPPER(trxId) = ? LIMIT 1`).bind(cleanTrx).first(),
+          env.DB.prepare(`SELECT * FROM used_trx WHERE UPPER(trxId) = ? LIMIT 1`).bind(cleanTrx).first(),
+          env.DB.prepare(`SELECT uid, name, email, amount, method FROM deposits WHERE UPPER(trxId) = ? AND status = 'approved' LIMIT 1`).bind(cleanTrx).first()
+        ]);
 
-        if (smsRow.claimed === 1 || smsRow.claimType === 'user' || smsRow.claimType === 'admin') {
-          return json({ ok: false, error: "⚠️ এই ট্রানজ্যাকশনটি ইতিমধ্যে ক্লেইম বা লক করা হয়েছে!" }, 400);
+        if (approvedDep || (smsRow && smsRow.claimType === 'user')) {
+          return json({
+            ok: false,
+            alreadyUsed: true,
+            claimedBy: 'user',
+            error: `⚠️ এই TrxID (${cleanTrx}) ইতিমধ্যেই একজন ইউজার ব্যবহার করে অ্যাপ্রুভ নিয়ে নিয়েছে!`
+          }, 400);
+        }
+        if ((smsRow && smsRow.claimType === 'admin') || usedRow) {
+          return json({
+            ok: false,
+            alreadyLocked: true,
+            claimedBy: 'admin',
+            method: (smsRow && smsRow.method) || '',
+            amount: (smsRow && Number(smsRow.amount)) || (usedRow && Number(usedRow.amount)) || 0,
+            error: `🔒 এই TrxID (${cleanTrx}) ইতিমধ্যেই অ্যাডমিন কর্তৃক Claim/Lock করা আছে!`
+          }, 400);
         }
 
-        const amt = Number(smsRow.amount) || 0;
+        const amt = (smsRow && Number(smsRow.amount)) || Number(amount) || 0;
+        const payMethod = (smsRow && smsRow.method) || method || 'Personal';
         const finalCoins = userUid ? roundCoin(coins || (amt > 0 ? Math.floor(amt / 7) : 3)) : 0;
-        const lockNote = (reason || "").trim() || (userUid ? "Admin Credited to User" : "Admin Personal Lock");
+        const lockNote = (reason || "").trim() || (userUid ? "Admin Credited to User" : "Admin Personal Claim");
 
         const lockRes = await env.DB.prepare(`
           INSERT INTO used_trx (trxId, uid, amount, usedAt) VALUES (?, ?, ?, ?)
@@ -2741,11 +2760,24 @@ export default {
           return json({ ok: false, error: "⚠️ এই TrxID ইতিমধ্যে লক/ব্যবহৃত হয়ে গেছে!" }, 400);
         }
 
-        await env.DB.prepare(`
-          UPDATE gateway_sms 
-          SET claimed = 1, claimType = 'admin', claimedByUid = ?, claimedByName = ?, claimedAt = ?, coinsAdded = ?, adminMsg = ?
-          WHERE trxId = ? AND claimed = 0
-        `).bind(userUid || 'admin', adminEmail || adminName || 'Admin', now, finalCoins, lockNote, cleanTrx).run();
+        if (smsRow) {
+          await env.DB.prepare(`
+            UPDATE gateway_sms 
+            SET claimed = 1, claimType = 'admin', claimedByUid = ?, claimedByName = ?, claimedAt = ?, coinsAdded = ?, adminMsg = ?
+            WHERE UPPER(trxId) = ?
+          `).bind(userUid || 'admin', adminEmail || adminName || 'Admin', now, finalCoins, lockNote, cleanTrx).run();
+        } else {
+          await env.DB.prepare(`
+            INSERT INTO gateway_sms (trxId, sender, raw, method, amount, balance, claimed, claimType, claimedByUid, claimedByName, claimedAt, coinsAdded, adminMsg, receivedAt)
+            VALUES (?, 'Admin Claim', ?, ?, ?, 0, 1, 'admin', ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(trxId) DO UPDATE SET
+              claimed = 1, claimType = 'admin', claimedByUid = excluded.claimedByUid,
+              claimedByName = excluded.claimedByName, claimedAt = excluded.claimedAt, adminMsg = excluded.adminMsg
+          `).bind(
+            cleanTrx, `Admin Claimed via Bot/Panel: ${lockNote}`, payMethod, amt,
+            userUid || 'admin', adminEmail || adminName || 'Admin', now, finalCoins, lockNote, now
+          ).run();
+        }
 
         if (userUid && userUid !== 'admin' && userUid !== 'admin_claim' && finalCoins > 0) {
           let resolvedUid = userUid;
@@ -2773,10 +2805,19 @@ export default {
             INSERT INTO deposits (id, uid, name, email, method, amount, coins, trxId, status, adminMsg, createdAt)
             VALUES (?, ?, 'User', ?, ?, ?, ?, ?, 'approved', 'Admin Manual Claim', ?)
             ON CONFLICT(id) DO UPDATE SET status = 'approved', coins = excluded.coins
-          `).bind(`DEP-${cleanTrx}`, resolvedUid, userUid.includes("@") ? userUid : '', smsRow.method || 'bKash', amt, finalCoins, cleanTrx, now).run().catch(() => {});
+          `).bind(`DEP-${cleanTrx}`, resolvedUid, userUid.includes("@") ? userUid : '', payMethod, amt, finalCoins, cleanTrx, now).run().catch(() => {});
         }
 
-        return json({ ok: true, message: userUid ? `TrxID ${cleanTrx} ইউজারকে ক্রেডিট ও লক করা হয়েছে!` : `🔒 TrxID ${cleanTrx} অ্যাডমিন পার্সোনাল হিসেবে লক করা হয়েছে!` });
+        return json({
+          ok: true,
+          trxId: cleanTrx,
+          foundInSms: !!smsRow,
+          method: payMethod,
+          amount: amt,
+          message: userUid
+            ? `✅ TrxID ${cleanTrx} ইউজারকে ক্রেডিট ও লক করা হয়েছে!`
+            : `🔒 TrxID ${cleanTrx} অ্যাডমিন পার্সোনাল হিসেবে Claim & Lock করা হয়েছে! কোনো ইউজার এটি আর ব্যবহার করতে পারবে না।`
+        });
       }
 
       // 1d-unlock. Admin Unlock a Locked Personal TrxID (Only if NOT claimed by a user)

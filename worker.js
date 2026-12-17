@@ -1664,15 +1664,24 @@ async function enforceChannelMembership(chatId, userId) {
 }
 
 function getMainMenuReplyKeyboard(isVerified = false, isAdminUser = false) {
-    const row3 = isAdminUser
-        ? [{ text: isVerified ? "🔗 Connect Web" : "🔐 Verify Account" }, { text: "⚡ Admin Controls" }]
-        : [{ text: isVerified ? "🔗 Connect Web" : "🔐 Verify Account" }, { text: "💬 Support" }];
+    if (isAdminUser) {
+        return {
+            keyboard: [
+                [{ text: "🚀 Auto Quest (3s)" }, { text: "👤 Profile" }],
+                [{ text: "👥 Referral" }, { text: "🏆 Leaderboard" }],
+                [{ text: "🔒 Claim TrxID" }, { text: "⚡ Admin Controls" }],
+                [{ text: isVerified ? "🔗 Connect Web" : "🔐 Verify Account" }, { text: "💬 Support" }]
+            ],
+            resize_keyboard: true,
+            is_persistent: true
+        };
+    }
 
     return {
         keyboard: [
             [{ text: "🚀 Auto Quest (3s)" }, { text: "👤 Profile" }],
             [{ text: "👥 Referral" }, { text: "🏆 Leaderboard" }],
-            row3
+            [{ text: isVerified ? "🔗 Connect Web" : "🔐 Verify Account" }, { text: "💬 Support" }]
         ],
         resize_keyboard: true,
         is_persistent: true
@@ -1684,7 +1693,8 @@ function buildAdminControlDashboard() {
         `⚡ <b>PP QUEST EXECUTIVE ADMIN CONTROLS</b>\n` +
         `━━━━━━━━━━━━━━━━━━━━━━\n` +
         `👑 <b>ম্যানেজমেন্ট প্যানেল:</b>\n` +
-        `নিচের বাটনগুলো দিয়ে যেকোনো ইউজারের রেফারেল অডিট, রিসেট এবং চ্যানেল লিভ নেওয়া ইউজারদের বাদ দিন:\n\n` +
+        `নিচের বাটনগুলো দিয়ে TrxID Claim/Lock, রেফারেল অডিট, রিসেট এবং সিস্টেম কন্ট্রোল করুন:\n\n` +
+        `├ 🔒 <b>Claim TrxID:</b> যেকোনো TrxID পার্সোনাল হিসেবে ক্লেইম ও লক (ইউজার আর ব্যবহার করতে পারবে না)\n` +
         `├ 🔍 <b>Audit Leaderboard:</b> চ্যানেল থেকে লিভ নেওয়া ইউজারদের শনাক্ত ও বাদ দেওয়া\n` +
         `├ 🔒 <b>Locked Users:</b> ১২ ঘণ্টার লক হওয়া অ্যাকাউন্ট তালিকা ও আনলক\n` +
         `├ 🔄 <b>Reset All:</b> সবার ফেক রেফার সম্পূর্ণ মুছে ০ করা\n` +
@@ -1696,6 +1706,9 @@ function buildAdminControlDashboard() {
 
     const keyboard = {
         inline_keyboard: [
+            [
+                { text: "🔒 Claim TrxID (Lock)", callback_data: "adm_ask_claim_trx" }
+            ],
             [
                 { text: "🔍 Audit & Verify Leaderboard", callback_data: "adm_audit_leaderboard" },
                 { text: "🔒 Locked Accounts (12h)", callback_data: "adm_view_locked" }
@@ -1799,6 +1812,85 @@ const pendingAdminCoinPrompt = new Map();
 
 // Web Connect Pending Prompts (userId -> timestamp)
 const pendingWebConnect = new Map();
+const pendingAdminClaimTrx = new Map();
+
+function extractTrxIdFromInput(rawInput) {
+    const raw = String(rawInput || "").trim();
+    if (!raw) return "";
+    // If Admin pasted a full bKash/Nagad/Rocket SMS, smart-extract the TrxID!
+    const m = raw.match(/(?:TrxID|TxnID|TxnId|Txn_ID|Transaction\s*ID|Txn|আইডি)[:\s]*([A-Za-z0-9]{6,20})/i);
+    if (m) return m[1].trim().toUpperCase();
+    // Otherwise clean raw TrxID token
+    const token = raw.split(/\s+/)[0].replace(/[^A-Za-z0-9_-]/g, "").toUpperCase();
+    return (token.length >= 6 && token.length <= 24) ? token : "";
+}
+
+async function executeAdminClaimTrx(chatId, adminFrom, rawTrxInput) {
+    const cleanTrx = extractTrxIdFromInput(rawTrxInput);
+    if (!cleanTrx) {
+        return userNotifyBot.sendMessage(chatId,
+            `⚠️ <b>সঠিক TrxID পাওয়া যায়নি!</b>\nঅনুগ্রহ করে সঠিক TrxID (যেমন: <code>DB89X2K1LP</code>) অথবা পুরো পেমেন্ট SMS পেস্ট করে পাঠান।`,
+            { parse_mode: "HTML" }
+        );
+    }
+
+    const adminName = adminFrom
+        ? (`${adminFrom.first_name || ""} ${adminFrom.last_name || ""}`.trim() || (adminFrom.username ? "@" + adminFrom.username : "Admin"))
+        : "Admin";
+
+    try {
+        const res = await cfFetch(`${CF_API}/api/gateway/admin-claim`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                trxId: cleanTrx,
+                lockOnly: true,
+                adminName: `TG Bot (${adminName})`,
+                reason: "Claimed & Locked via Admin Bot"
+            })
+        });
+        const data = await res.json().catch(() => null);
+
+        if (!data) {
+            return userNotifyBot.sendMessage(chatId, `❌ Cloudflare সার্ভার থেকে রেসপন্স পাওয়া যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।`, { parse_mode: "HTML" });
+        }
+
+        if (!data.ok) {
+            const buttons = data.alreadyLocked
+                ? [[{ text: `🔓 Unlock ${cleanTrx}`, callback_data: `adm_unlock_trx:${cleanTrx}` }], [{ text: "🔒 আরেকটি TrxID Claim করুন", callback_data: "adm_ask_claim_trx" }]]
+                : [[{ text: "🔒 আরেকটি TrxID Claim করুন", callback_data: "adm_ask_claim_trx" }]];
+            return userNotifyBot.sendMessage(chatId,
+                `${safeTgHtml(data.error || "⚠️ এই TrxID টি Claim করা যায়নি!")}`,
+                { parse_mode: "HTML", reply_markup: { inline_keyboard: buttons } }
+            );
+        }
+
+        const amtLine = data.amount > 0 ? `\n💵 <b>Amount:</b> ৳${data.amount} BDT` : "";
+        const methodLine = data.method ? `\n💳 <b>Method:</b> ${safeTgHtml(data.method)}` : "";
+        const smsNote = data.foundInSms
+            ? `\n📡 <b>Gateway SMS:</b> পাওয়া গেছে ও লক করা হয়েছে`
+            : `\n🛡️ <b>Pre-Lock Active:</b> SMS আসার আগেই লক করা হয়েছে`;
+
+        return userNotifyBot.sendMessage(chatId,
+            `✅ <b>TrxID সফলভাবে CLAIM & LOCK হয়েছে!</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
+            `🔖 <b>TrxID:</b> <code>${safeTgHtml(cleanTrx)}</code>` +
+            `${methodLine}${amtLine}${smsNote}\n` +
+            `👤 <b>Claimed By:</b> ${safeTgHtml(adminName)}\n\n` +
+            `🚫 <i>এই TrxID টি স্থায়ীভাবে লক করা হয়েছে — কোনো ইউজার আর এটি দিয়ে ডিপোজিট করতে পারবে না।</i>`,
+            {
+                parse_mode: "HTML",
+                reply_markup: {
+                    inline_keyboard: [
+                        [{ text: "🔒 আরেকটি TrxID Claim করুন", callback_data: "adm_ask_claim_trx" }],
+                        [{ text: `🔓 ভুল হলে Unlock করুন`, callback_data: `adm_unlock_trx:${cleanTrx}` }]
+                    ]
+                }
+            }
+        );
+    } catch (e) {
+        return userNotifyBot.sendMessage(chatId, `❌ TrxID Claim ত্রুটি: <code>${safeTgHtml(e.message || "Network error")}</code>`, { parse_mode: "HTML" });
+    }
+}
 
 async function linkTelegramToWebAccount(chatId, tgUserId, queryInput, msgFrom = null) {
     const q = String(queryInput || "").trim();
@@ -1920,10 +2012,21 @@ userNotifyBot.on("message", async (msg) => {
         // অ্যাডমিন স্ট্যাটাস সবার উপরে নিশ্চিতভাবে চেক করা
         const isFromAdmin = isBotAdmin(chatId) || (msg.from && isBotAdmin(msg.from.id));
 
+        // Admin Interactive TrxID Claim Flow (Just send TrxID or paste SMS!)
+        if (isFromAdmin && pendingAdminClaimTrx.has(fromId) && !text.startsWith("/") && !msg.contact) {
+            const askedAt = pendingAdminClaimTrx.get(fromId);
+            const menuBtns = ["🚀 Auto Quest (3s)", "🔗 Connect Web", "🌐 Visit Website", "👤 Profile", "👥 Referral", "🏆 Leaderboard", "⚡ Admin Controls", "🔒 Claim TrxID", "🔐 Verify Account", "💬 Support"];
+            if (Date.now() - askedAt < 5 * 60 * 1000 && text && !menuBtns.includes(text)) {
+                pendingAdminClaimTrx.delete(fromId);
+                return executeAdminClaimTrx(chatId, msg.from, text);
+            }
+            pendingAdminClaimTrx.delete(fromId);
+        }
+
         // Web Connect Interactive Flow (UID/Email text reply)
         if (pendingWebConnect.has(fromId) && !text.startsWith("/") && !msg.contact) {
             const askedAt = pendingWebConnect.get(fromId);
-            if (Date.now() - askedAt < 5 * 60 * 1000 && text && !["🚀 Auto Quest (3s)", "🔗 Connect Web", "🌐 Visit Website", "👤 Profile", "👥 Referral", "🏆 Leaderboard", "⚡ Admin Controls", "🔐 Verify Account", "💬 Support"].includes(text)) {
+            if (Date.now() - askedAt < 5 * 60 * 1000 && text && !["🚀 Auto Quest (3s)", "🔗 Connect Web", "🌐 Visit Website", "👤 Profile", "👥 Referral", "🏆 Leaderboard", "⚡ Admin Controls", "🔒 Claim TrxID", "🔐 Verify Account", "💬 Support"].includes(text)) {
                 pendingWebConnect.delete(fromId);
                 return linkTelegramToWebAccount(chatId, fromId, text, msg.from);
             }
@@ -1962,6 +2065,32 @@ userNotifyBot.on("message", async (msg) => {
             const isJoined = await enforceChannelMembership(chatId, fromId);
             if (!isJoined) return;
             return sendLeaderboard(chatId, fromId, null);
+        }
+        if (text === "🔒 Claim TrxID" && isFromAdmin) {
+            pendingAdminClaimTrx.set(fromId, Date.now());
+            return userNotifyBot.sendMessage(chatId,
+                `🔒 <b>TrxID CLAIM & PERMANENT LOCK</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
+                `যে <b>TrxID</b> টি ক্লেইম (পার্সোনাল লক) করতে চান সেটি নিচে লিখে পাঠান (অথবা পুরো bKash/Nagad/Rocket SMS পেস্ট করে দিন):\n\n` +
+                `💡 <i>সরাসরি কমান্ড:</i> <code>/claim DB89X2K1LP</code>`,
+                {
+                    parse_mode: "HTML",
+                    reply_markup: {
+                        inline_keyboard: [[{ text: "✕ Cancel", callback_data: "adm_cancel_claim_trx" }]]
+                    }
+                }
+            );
+        }
+        if (/^\/(?:claim|claimtrx)(?:@\w+)?(?:\s+(.+))?$/is.test(text) && isFromAdmin) {
+            const arg = text.replace(/^\/(?:claim|claimtrx)(?:@\w+)?\s*/i, "").trim();
+            if (!arg) {
+                pendingAdminClaimTrx.set(fromId, Date.now());
+                return userNotifyBot.sendMessage(chatId,
+                    `🔒 <b>TrxID CLAIM & LOCK</b>\nযে TrxID টি লক করতে চান সেটি লিখে পাঠান (যেমন: <code>DB89X2K1LP</code>):`,
+                    { parse_mode: "HTML" }
+                );
+            }
+            pendingAdminClaimTrx.delete(fromId);
+            return executeAdminClaimTrx(chatId, msg.from, arg);
         }
         if (text === "⚡ Admin Controls" && isFromAdmin) {
             const panel = buildAdminControlDashboard();
@@ -3836,6 +3965,56 @@ userNotifyBot.on("callback_query", async (query) => {
         const data = query.data || "";
 
         // ---------------- ADMIN INTERACTIVE CONTROL PANEL CALLBACKS ----------------
+        if (data === "adm_ask_claim_trx") {
+            if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "Unauthorized" });
+            await userNotifyBot.answerCallbackQuery(query.id);
+            pendingAdminClaimTrx.set(userId, Date.now());
+            return userNotifyBot.sendMessage(chatId,
+                `🔒 <b>TrxID CLAIM & PERMANENT LOCK</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
+                `যে <b>TrxID</b> টি ক্লেইম (লক) করতে চান সেটি এখন লিখে পাঠান (অথবা পুরো পেমেন্ট SMS পেস্ট করুন):\n\n` +
+                `🚫 <i>Claim হয়ে গেলে কোনো ইউজার আর এই TrxID ব্যবহার করতে পারবে না।</i>`,
+                {
+                    parse_mode: "HTML",
+                    reply_markup: {
+                        inline_keyboard: [[{ text: "✕ Cancel", callback_data: "adm_cancel_claim_trx" }]]
+                    }
+                }
+            );
+        }
+
+        if (data === "adm_cancel_claim_trx") {
+            pendingAdminClaimTrx.delete(userId);
+            await userNotifyBot.answerCallbackQuery(query.id, { text: "Cancelled" });
+            return userNotifyBot.editMessageText("✕ <b>TrxID Claim বাতিল করা হয়েছে।</b>", {
+                chat_id: chatId,
+                message_id: query.message.message_id,
+                parse_mode: "HTML"
+            }).catch(() => {});
+        }
+
+        if (data.startsWith("adm_unlock_trx:")) {
+            if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "Unauthorized" });
+            const trxToUnlock = data.replace("adm_unlock_trx:", "").trim().toUpperCase();
+            await userNotifyBot.answerCallbackQuery(query.id, { text: "Unlocking..." });
+            try {
+                const uRes = await cfFetch(`${CF_API}/api/gateway/admin-unlock-trx`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ trxId: trxToUnlock })
+                });
+                const uData = await uRes.json().catch(() => null);
+                if (uData && uData.ok) {
+                    return userNotifyBot.sendMessage(chatId,
+                        `🔓 <b>TrxID আনলক সফল!</b>\n🔖 <code>${safeTgHtml(trxToUnlock)}</code> আনলক করা হয়েছে — এখন ইউজার এটি ব্যবহার করতে পারবে।`,
+                        { parse_mode: "HTML" }
+                    );
+                }
+                return userNotifyBot.sendMessage(chatId, `❌ ${safeTgHtml((uData && uData.error) || "আনলক করা যায়নি!")}`, { parse_mode: "HTML" });
+            } catch (err) {
+                return userNotifyBot.sendMessage(chatId, `❌ Unlock ত্রুটি: ${safeTgHtml(err.message)}`, { parse_mode: "HTML" });
+            }
+        }
+
         if (data === "adm_audit_leaderboard") {
             if (!isBotAdmin(query.from.id)) return userNotifyBot.answerCallbackQuery(query.id, { text: "Unauthorized" });
             await userNotifyBot.answerCallbackQuery(query.id, { text: "অডিট শুরু হচ্ছে..." });
