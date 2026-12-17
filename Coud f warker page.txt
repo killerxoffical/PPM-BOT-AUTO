@@ -440,7 +440,7 @@ let _leaderboardCacheAt = 0;
 let _leaderboardCacheMonth = "";
 let _gatewayLastSeenMem = 0;
 let _gatewayHeartbeatSavedAt = 0;
-const GATEWAY_ONLINE_WINDOW_MS = 3 * 60 * 1000; // 3 minutes online window
+const GATEWAY_ONLINE_WINDOW_MS = 2 * 60 * 1000; // 2 minutes online window for live Gateway App heartbeat
 
 async function recordGatewayHeartbeat(db) {
   const now = Date.now();
@@ -1068,7 +1068,7 @@ export default {
       // 1a. TrxID Duplicate Check & Lock (Edge Lock against duplicate abuse with Amount Guard)
       if (path === "/api/trx/check-lock" && request.method === "POST") {
         const body = await request.json().catch(() => ({}));
-        const rl = checkRateLimit(`trx_chk:${getClientIp(request)}:${body.uid || ''}`, 10, 5 * 60 * 1000, 10 * 60 * 1000);
+        const rl = checkRateLimit(`trx_chk:${getClientIp(request)}:${body.uid || ''}`, 20, 5 * 60 * 1000, 5 * 60 * 1000);
         if (!rl.allowed) {
           return json({ ok: false, rateLimited: true, retryAfterSec: rl.retryAfterSec, error: `⏳ অতিরিক্ত রিকোয়েস্ট পাঠানো হয়েছে! অনুগ্রহ করে ${formatRetryBn(rl.retryAfterSec)} পর আবার চেষ্টা করুন।` }, 429);
         }
@@ -1077,38 +1077,34 @@ export default {
         const amount = Number(body.amount) || 0;
         if (!trxId) return json({ ok: false, error: "Missing trxId" }, 400);
 
-        // ১. Check used_trx table
-        const usedTrx = await env.DB.prepare(`SELECT 1 FROM used_trx WHERE trxId = ? LIMIT 1`).bind(trxId).first();
+        // ১. Check used_trx table (Only APPROVED/USED TrxIDs are locked forever!)
+        const usedTrx = await env.DB.prepare(`SELECT 1 FROM used_trx WHERE UPPER(trxId) = ? LIMIT 1`).bind(trxId).first();
         if (usedTrx) {
           return json({
             ok: false,
             duplicate: true,
-            error: "⚠️ এই TrxID ইতিমধ্যে ব্যবহার বা ভেরিফাই করা হয়েছে! একই TrxID দ্বিতীয়বার গ্রহণযোগ্য নয়।"
+            error: "⚠️ এই TrxID ইতিমধ্যেই একবার অ্যাপ্রুভ (ব্যবহৃত) হয়ে গেছে! একই TrxID দ্বিতীয়বার ব্যবহার করা যাবে না।"
           }, 400);
         }
 
-        // ২. Check already approved OR pending deposit (blocks SAME TrxID across bKash/Nagad/Rocket!)
-        const existingDep = await env.DB.prepare(`SELECT status, method, uid FROM deposits WHERE UPPER(trxId) = ? AND status IN ('approved', 'pending') LIMIT 1`).bind(trxId).first();
+        // ২. Check already APPROVED deposit (Rejected deposits NEVER block retries!)
+        const existingDep = await env.DB.prepare(`SELECT status, method, uid FROM deposits WHERE UPPER(trxId) = ? AND status = 'approved' LIMIT 1`).bind(trxId).first();
         if (existingDep) {
-          const isPend = existingDep.status === 'pending';
           return json({
             ok: false,
             duplicate: true,
-            pending: isPend,
-            error: isPend
-              ? `⏳ এই TrxID ইতিমধ্যেই (${existingDep.method || 'Deposit'}) পেন্ডিং অবস্থায় আছে! একই TrxID দিয়ে আবার bKash/Nagad/Rocket-এ সাবমিট করা যাবে না।`
-              : "⚠️ এই TrxID ইতিমধ্যে ব্যবহার করা হয়েছে! একই TrxID দ্বিতীয়বার গ্রহণযোগ্য নয়।"
+            error: "⚠️ এই TrxID ইতিমধ্যেই একবার অ্যাপ্রুভ (ব্যবহৃত) হয়ে গেছে! একই TrxID দ্বিতীয়বার ব্যবহার করা যাবে না।"
           }, 400);
         }
 
-        // ৩. Check if locked or claimed in gateway_sms
-        const smsRow = await env.DB.prepare(`SELECT claimed, claimType FROM gateway_sms WHERE trxId = ? LIMIT 1`).bind(trxId).first();
-        if (smsRow && (smsRow.claimed === 1 || smsRow.claimType === 'admin' || smsRow.claimType === 'user')) {
+        // ৩. Check if locked by admin or already claimed by a user in gateway_sms (NO 30-min expiry lock!)
+        const smsRow = await env.DB.prepare(`SELECT claimed, claimType FROM gateway_sms WHERE UPPER(trxId) = ? LIMIT 1`).bind(trxId).first();
+        if (smsRow && (smsRow.claimType === 'admin' || smsRow.claimType === 'user' || (smsRow.claimed === 1 && smsRow.claimType !== 'time_expired'))) {
           const isAdm = smsRow.claimType === 'admin';
           return json({
             ok: false,
             duplicate: true,
-            error: isAdm ? "⚠️ এই ট্রানজ্যাকশন আইডিটি অ্যাডমিন কর্তৃক লক করা হয়েছে।" : "⚠️ এই TrxID ইতিমধ্যে ব্যবহার করা হয়েছে!"
+            error: isAdm ? "⚠️ এই ট্রানজ্যাকশন আইডিটি অ্যাডমিন কর্তৃক লক করা হয়েছে।" : "⚠️ এই TrxID ইতিমধ্যেই একবার অ্যাপ্রুভ (ব্যবহৃত) হয়ে গেছে! একই TrxID দ্বিতীয়বার ব্যবহার করা যাবে না।"
           }, 400);
         }
 
@@ -2172,15 +2168,10 @@ export default {
 
         const now = Date.now();
         const timestamp = body.timestamp ? Number(body.timestamp) : now;
-        const expiryCutoff = now - 30 * 60 * 1000;
 
-        // Auto-expire unclaimed SMS older than 30 minutes & prune very old (>15 days) rows
-        await env.DB.prepare(`
-          UPDATE gateway_sms 
-          SET claimed = 1, claimType = 'time_expired', adminMsg = 'Auto expired: 30 minutes elapsed without user claim'
-          WHERE (claimed = 0 OR claimType IS NULL OR claimType = 'none') AND receivedAt < ?
-        `).bind(expiryCutoff).run().catch(() => {});
-        await env.DB.prepare(`DELETE FROM gateway_sms WHERE receivedAt < ?`).bind(now - 15 * 86400 * 1000).run().catch(() => {});
+        // NO 30-Minute Expiration Rule! Users can claim valid SMS even 1+ day later.
+        // Only prune very old (>30 days) records to keep D1 fast.
+        await env.DB.prepare(`DELETE FROM gateway_sms WHERE receivedAt < ?`).bind(now - 30 * 86400 * 1000).run().catch(() => {});
 
         if (!trxId && message) {
           const m = message.match(/(?:TrxID|TxnID|TxnId|Txn_ID|Transaction\s*ID|Txn|আইডি)[:\s]*([A-Za-z0-9]{7,16})/i);
@@ -2195,44 +2186,33 @@ export default {
           return json({ ok: true, matched: false, message: "Ignored (non-payment SMS or missing TrxID/amount)" });
         }
 
-        const isIncomingExpired = (timestamp < expiryCutoff);
-        const initClaimed = isIncomingExpired ? 1 : 0;
-        const initClaimType = isIncomingExpired ? 'time_expired' : 'none';
-        const initAdminMsg = isIncomingExpired ? 'Auto Expired (30+ min old SMS)' : '';
-
-        // INSERT OR IGNORE: NEVER overwrite an already-claimed, admin-locked, or expired SMS!
+        // INSERT OR IGNORE: NEVER overwrite an already-claimed or admin-locked SMS!
         await env.DB.prepare(`
           INSERT OR IGNORE INTO gateway_sms (trxId, sender, raw, method, amount, balance, claimed, claimType, adminMsg, receivedAt)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).bind(trxId, sender, message, method, amount, balance, initClaimed, initClaimType, initAdminMsg, timestamp).run();
+          VALUES (?, ?, ?, ?, ?, ?, 0, 'none', '', ?)
+        `).bind(trxId, sender, message, method, amount, balance, timestamp).run();
 
-        const existingSms = await env.DB.prepare(`SELECT claimed, claimType FROM gateway_sms WHERE trxId = ? LIMIT 1`).bind(trxId).first();
+        const existingSms = await env.DB.prepare(`SELECT claimed, claimType FROM gateway_sms WHERE UPPER(trxId) = ? LIMIT 1`).bind(trxId).first();
         if (existingSms && existingSms.claimType === 'admin') {
           return json({ ok: true, locked: true, autoApproved: false, message: "TrxID locked by Admin" });
         }
 
-        const usedTrx = await env.DB.prepare(`SELECT 1 FROM used_trx WHERE trxId = ? LIMIT 1`).bind(trxId).first();
+        const usedTrx = await env.DB.prepare(`SELECT 1 FROM used_trx WHERE UPPER(trxId) = ? LIMIT 1`).bind(trxId).first();
         const approvedDep = await env.DB.prepare(`SELECT 1 FROM deposits WHERE UPPER(trxId) = ? AND status = 'approved' LIMIT 1`).bind(trxId).first();
 
         if (usedTrx || approvedDep || (existingSms && existingSms.claimed === 1 && existingSms.claimType === 'user')) {
           return json({ ok: true, duplicate: true, autoApproved: false, message: "TrxID already claimed/used" });
         }
 
-        if (isIncomingExpired) {
-          return json({ ok: true, matched: true, autoApproved: false, expired: true, message: "SMS saved as expired (>30 mins old)" });
+        // Revive any legacy 'time_expired' row so it remains claimable
+        if (existingSms && existingSms.claimType === 'time_expired') {
+          await env.DB.prepare(`UPDATE gateway_sms SET claimed = 0, claimType = 'none', adminMsg = '' WHERE UPPER(trxId) = ?`).bind(trxId).run().catch(() => {});
         }
 
-        // Check if a user already submitted a pending deposit waiting for this SMS
+        // Check if any legacy pending deposit exists waiting for this SMS
         const pendingDep = await env.DB.prepare(`SELECT * FROM deposits WHERE UPPER(trxId) = ? AND status = 'pending' ORDER BY createdAt DESC LIMIT 1`).bind(trxId).first();
 
         if (pendingDep) {
-          const depTime = Number(pendingDep.createdAt) || now;
-          if (Math.abs(now - depTime) > 30 * 60 * 1000 || Math.abs(now - timestamp) > 30 * 60 * 1000) {
-            await env.DB.prepare(`UPDATE deposits SET status = 'rejected', adminMsg = '❌ সময়সীমা পার হয়ে গেছে! টাকা পাঠানোর ৩০ মিনিটের মধ্যে সাবমিট করতে হবে।' WHERE id = ?`).bind(pendingDep.id).run();
-            await env.DB.prepare(`UPDATE gateway_sms SET claimed = 1, claimType = 'time_expired', adminMsg = 'Expired (>30m)' WHERE trxId = ?`).bind(trxId).run();
-            return json({ ok: true, expired: true, autoApproved: false, message: "Deposit expired (>30m)" });
-          }
-
           if (Math.round(Number(pendingDep.amount)) === amount) {
             const coinRate = 7;
             const maxExpectedCoins = roundCoin(Math.max(1, Math.ceil((amount / 5) + 1)));
@@ -2370,9 +2350,10 @@ export default {
               userName: gwUName, userEmail: gwUEmail, method, trxId
             });
           } else {
+            // NEVER reveal the real SMS amount to the user!
             await env.DB.prepare(`
               UPDATE deposits SET status = 'rejected', adminMsg = ? WHERE id = ?
-            `).bind(`❌ টাকার পরিমাণ মিলেনি! আসল পেমেন্ট ছিল ${amount} BDT কিন্তু সাবমিট করেছেন ${pendingDep.amount} BDT`, pendingDep.id).run();
+            `).bind("❌ আপনার দেওয়া অ্যামাউন্ট ভুল হয়েছে! সঠিক (Real) অ্যামাউন্ট দিয়ে আবার চেষ্টা করুন।", pendingDep.id).run();
 
             return json({ ok: true, matched: true, autoApproved: false, amountMismatch: true, message: "SMS saved; pending deposit rejected due to amount mismatch" });
           }
@@ -2381,78 +2362,79 @@ export default {
         return json({ ok: true, matched: true, autoApproved: false, message: "Payment SMS recorded in Cloudflare D1, awaiting user submission" });
       }
 
-      // 1d-verify. PP Auto Payment Gateway Verify Deposit (Atomic Double-Spend Proof)
+      // 1d-verify. PP Auto Payment Gateway Verify Deposit (Strict Instant Approve / Reject — ZERO Pending, NO 30-Min Expiry, NO Real Amount Leak)
       if (path === "/api/gateway/verify-deposit" && request.method === "POST") {
         const body = await request.json().catch(() => ({}));
         const { depId, trxId, amount, coins, method, uid, email, name } = body;
-        const rlGw = await checkHybridRateLimit(env.DB, `gw_ver:${getClientIp(request)}:${uid || ''}`, 6, 3 * 60 * 1000, 10 * 60 * 1000, true, 4000);
+        const rlGw = await checkHybridRateLimit(env.DB, `gw_ver:${getClientIp(request)}:${uid || ''}`, 15, 5 * 60 * 1000, 5 * 60 * 1000, true, 2000);
         if (!rlGw.allowed) {
-          return json({ ok: false, rateLimited: true, retryAfterSec: rlGw.retryAfterSec, error: `⏳ অতিরিক্ত ভেরিফাই রিকোয়েস্ট! অনুগ্রহ করে ${formatRetryBn(rlGw.retryAfterSec)} পর চেষ্টা করুন।` }, 429);
+          return json({ ok: false, rateLimited: true, retryAfterSec: rlGw.retryAfterSec, error: `⏳ অতিরিক্ত রিকোয়েস্ট পাঠানো হয়েছে! অনুগ্রহ করে ${formatRetryBn(rlGw.retryAfterSec)} পর চেষ্টা করুন।` }, 429);
         }
         const cleanTrx = (trxId || "").trim().toUpperCase();
-        if (!cleanTrx) return json({ ok: false, error: "Missing TrxID" }, 400);
+        if (!cleanTrx) return json({ ok: false, error: "সঠিক TrxID দিন।" }, 400);
 
         const now = Date.now();
         const userAmt = Math.round(Number(amount) || 0);
         if (userAmt <= 0) return json({ ok: false, error: "সঠিক টাকার পরিমাণ দিন।" }, 400);
 
-        const usedTrx = await env.DB.prepare(`SELECT 1 FROM used_trx WHERE trxId = ? LIMIT 1`).bind(cleanTrx).first();
+        // ১. Check ALREADY APPROVED / USED TrxID (Approved TrxID can NEVER be reused a 2nd time!)
+        const usedTrx = await env.DB.prepare(`SELECT 1 FROM used_trx WHERE UPPER(trxId) = ? LIMIT 1`).bind(cleanTrx).first();
         const approvedDep = await env.DB.prepare(`SELECT 1 FROM deposits WHERE UPPER(trxId) = ? AND status = 'approved' LIMIT 1`).bind(cleanTrx).first();
         if (usedTrx || approvedDep) {
-          return json({ ok: false, duplicate: true, error: "⚠️ এই TrxID ইতিমধ্যে ব্যবহার বা ভেরিফাই করা হয়েছে! একই TrxID দ্বিতীয়বার গ্রহণযোগ্য নয়।" }, 400);
+          return json({ ok: false, duplicate: true, error: "⚠️ এই TrxID ইতিমধ্যেই একবার অ্যাপ্রুভ (ব্যবহৃত) হয়ে গেছে! একই TrxID দ্বিতীয়বার ব্যবহার করা যাবে না।" }, 400);
         }
 
-        const smsRow = await env.DB.prepare(`SELECT * FROM gateway_sms WHERE trxId = ? LIMIT 1`).bind(cleanTrx).first();
+        // ২. Look up payment SMS in D1 (Case-insensitive TrxID, NO 30-minute expiration!)
+        const smsRow = await env.DB.prepare(`SELECT * FROM gateway_sms WHERE UPPER(trxId) = ? LIMIT 1`).bind(cleanTrx).first();
 
         if (!smsRow) {
+          // Clean up any stray pending row (NEVER sit in pending!)
+          if (depId) {
+            await env.DB.prepare(`DELETE FROM deposits WHERE id = ? AND status = 'pending'`).bind(depId).run().catch(() => {});
+            await env.DB.prepare(`DELETE FROM transactions WHERE id = ? AND status = 'pending'`).bind(depId).run().catch(() => {});
+          }
           const gwStatus = await getGatewayOnlineStatus(env.DB);
-          if (gwStatus.online) {
-            if (depId) {
-              await env.DB.prepare(`DELETE FROM deposits WHERE id = ? AND status = 'pending'`).bind(depId).run().catch(() => {});
-              await env.DB.prepare(`DELETE FROM transactions WHERE id = ? AND status = 'pending'`).bind(depId).run().catch(() => {});
-            }
+          if (!gwStatus.online) {
             return json({
               ok: false,
               autoApproved: false,
-              autoRejected: true,
-              gatewayOnline: true,
-              error: "❌ এই TrxID-র কোনো পেমেন্ট পাওয়া যায়নি! সঠিক TrxID দিন (অথবা টাকা পাঠিয়ে ১০–১৫ সেকেন্ড অপেক্ষা করে আবার চেষ্টা করুন)।"
-            }, 400);
+              gatewayOffline: true,
+              gatewayOnline: false,
+              error: "⚠️ পেমেন্ট সার্ভার বর্তমানে অফলাইন আছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।"
+            }, 503);
           }
           return json({
-            ok: true,
+            ok: false,
             autoApproved: false,
-            pending: true,
-            gatewayOnline: false,
-            message: "⏳ অ্যাডমিন পেমেন্ট সার্ভার বর্তমানে অফলাইনে আছে। আপনার ডিপোজিট রিকোয়েস্ট পেন্ডিং রাখা হয়েছে—অ্যাডমিন দ্রুত যাচাই করে কয়েন যোগ করে দেবেন।"
-          });
+            autoRejected: true,
+            gatewayOnline: true,
+            error: "❌ এই TrxID পাওয়া যায়নি (Rejected)! অনুগ্রহ করে সঠিক TrxID দিয়ে আবার চেষ্টা করুন।"
+          }, 400);
         }
-
-        const smsTime = Number(smsRow.receivedAt) || now;
 
         if (smsRow.claimType === 'admin') {
           return json({ ok: false, duplicate: true, error: "⚠️ এই ট্রানজ্যাকশন আইডিটি অ্যাডমিন কর্তৃক পার্সোনাল হিসেবে লক করা হয়েছে।" }, 400);
         }
 
-        if (smsRow.claimed === 1 || smsRow.claimType === 'user') {
-          return json({ ok: false, duplicate: true, error: "⚠️ এই TrxID ইতিমধ্যে অন্য একটি অ্যাকাউন্টে ব্যবহার করা হয়েছে! একই TrxID দ্বিতীয়বার গ্রহণযোগ্য নয়।" }, 400);
+        // Allow legacy 'time_expired' rows to be claimed (NO 30-min expiration rule!)
+        if (smsRow.claimType === 'user' || (smsRow.claimed === 1 && smsRow.claimType !== 'time_expired')) {
+          return json({ ok: false, duplicate: true, error: "⚠️ এই TrxID ইতিমধ্যেই একবার অ্যাপ্রুভ (ব্যবহৃত) হয়ে গেছে! একই TrxID দ্বিতীয়বার ব্যবহার করা যাবে না।" }, 400);
         }
 
-        if (now - smsTime > 30 * 60 * 1000 || smsRow.claimType === 'time_expired') {
-          await env.DB.prepare(`UPDATE gateway_sms SET claimed = 1, claimType = 'time_expired', adminMsg = 'Auto Expired (>30m)' WHERE trxId = ?`).bind(cleanTrx).run().catch(() => {});
-          if (depId) {
-            await env.DB.prepare(`UPDATE deposits SET status = 'rejected', adminMsg = '❌ টাকা পাঠানোর ৩০ মিনিট সময় পার হয়ে গেছে! ৩০ মিনিটের পুরোনো ট্রানজ্যাকশন গ্রহণযোগ্য নয়।' WHERE id = ?`).bind(depId).run().catch(() => {});
-          }
-          return json({ ok: false, error: "❌ টাকা পাঠানোর ৩০ মিনিট সময় পার হয়ে গেছে! ৩০ মিনিটের পুরোনো ট্রানজ্যাকশন গ্রহণ করা হয় না।" }, 400);
-        }
-
+        // ৩. Exact Amount Check — If WRONG amount: Instant Reject, NEVER reveal real amount, NEVER lock TrxID, NEVER leave pending!
         const realSmsAmt = Math.round(Number(smsRow.amount) || 0);
         if (realSmsAmt !== userAmt) {
-          const mismatchMsg = `❌ টাকার পরিমাণ মিলেনি! আসল পেমেন্ট ছিল ${realSmsAmt} BDT কিন্তু সাবমিট করেছেন ${userAmt} BDT`;
           if (depId) {
-            await env.DB.prepare(`UPDATE deposits SET status = 'rejected', adminMsg = ? WHERE id = ?`).bind(mismatchMsg, depId).run().catch(() => {});
+            await env.DB.prepare(`DELETE FROM deposits WHERE id = ? AND status = 'pending'`).bind(depId).run().catch(() => {});
+            await env.DB.prepare(`DELETE FROM transactions WHERE id = ? AND status = 'pending'`).bind(depId).run().catch(() => {});
           }
-          return json({ ok: false, error: mismatchMsg }, 400);
+          return json({
+            ok: false,
+            autoApproved: false,
+            autoRejected: true,
+            amountMismatch: true,
+            error: "❌ আপনার দেওয়া অ্যামাউন্ট (টাকা) ভুল হয়েছে! অনুগ্রহ করে সঠিক (Real) অ্যামাউন্ট দিয়ে আবার চেষ্টা করুন।"
+          }, 400);
         }
 
         let targetUid = (uid || "").trim();
@@ -2475,7 +2457,7 @@ export default {
         `).bind(cleanTrx, targetUid, realSmsAmt, now).run();
 
         if (!lockRes || !lockRes.meta || lockRes.meta.changes === 0) {
-          return json({ ok: false, duplicate: true, error: "⚠️ এই TrxID ইতিমধ্যে অন্য অ্যাকাউন্ট বা ডিভাইসে ব্যবহার করা হয়েছে!" }, 400);
+          return json({ ok: false, duplicate: true, error: "⚠️ এই TrxID ইতিমধ্যেই অন্য অ্যাকাউন্ট বা ডিভাইসে ব্যবহার করা হয়েছে!" }, 400);
         }
 
         const coinRate = 7;
@@ -2483,11 +2465,11 @@ export default {
         const reqCoins = roundCoin(Number(coins) || Math.max(1, Math.floor(realSmsAmt / coinRate)));
         const coinsToAdd = (reqCoins > 0 && reqCoins <= maxExpectedCoins) ? reqCoins : roundCoin(Math.max(1, Math.floor(realSmsAmt / coinRate)));
 
-        // ATOMIC LOCK #2: gateway_sms unclaimed lock
+        // ATOMIC LOCK #2: gateway_sms unclaimed lock (includes reviving legacy 'time_expired' rows!)
         const smsClaimRes = await env.DB.prepare(`
           UPDATE gateway_sms 
           SET claimed = 1, claimType = 'user', claimedByUid = ?, claimedByName = ?, claimedAt = ?, coinsAdded = ?, adminMsg = 'Auto Claimed via Portal'
-          WHERE trxId = ? AND claimed = 0 AND (claimType IS NULL OR claimType = 'none')
+          WHERE UPPER(trxId) = ? AND (claimed = 0 OR claimType IS NULL OR claimType IN ('none', 'time_expired'))
         `).bind(targetUid, name || email || 'User', now, coinsToAdd, cleanTrx).run();
 
         if (!smsClaimRes || !smsClaimRes.meta || smsClaimRes.meta.changes === 0) {
@@ -2607,16 +2589,19 @@ export default {
         });
       }
 
-      // 1d-recent. Gateway SMS Recent List & 30-Min Audit Stats
+      // 1d-recent. Gateway SMS Recent List & Audit Stats (NO 30-Min Auto-Expiration!)
       if (path === "/api/gateway/recent" && request.method === "GET") {
         const now = Date.now();
         const cutoff30m = now - 30 * 60 * 1000;
 
+        // Revive any legacy 'time_expired' SMS back to unclaimed so users can claim them anytime!
         await env.DB.prepare(`
           UPDATE gateway_sms 
-          SET claimed = 1, claimType = 'time_expired', adminMsg = 'Auto expired: 30 minutes elapsed'
-          WHERE (claimed = 0 OR claimType IS NULL OR claimType = 'none') AND receivedAt < ?
-        `).bind(cutoff30m).run().catch(() => {});
+          SET claimed = 0, claimType = 'none', adminMsg = ''
+          WHERE claimType = 'time_expired'
+        `).run().catch(() => {});
+
+        const gwOnlineInfo = await getGatewayOnlineStatus(env.DB);
 
         const res = await env.DB.prepare(`
           SELECT trxId, sender, raw, method, amount, balance, claimed, claimType, claimedByUid, claimedByName, claimedAt, coinsAdded, adminMsg, receivedAt 
@@ -2674,6 +2659,8 @@ export default {
             timeExpiredCount,
             totalTaka: totalAllTaka,
             totalCount: totalAllCount,
+            gatewayOnline: gwOnlineInfo.online,
+            gatewayLastSeen: gwOnlineInfo.lastSeen,
             serverTime: now
           }
         });
@@ -3551,13 +3538,13 @@ export default {
         return json({ ok: true });
       }
 
-      // 8a. Cloudflare D1 Create Deposit (Strict Zero-Duplicate Guard + Rate Limit + Awaited Admin Alert)
+      // 8a. Cloudflare D1 Create Deposit (Strict Instant Auto-Verify for bKash/Nagad/Rocket — ZERO Pending, NO 30-Min Expiry, NO Real Amount Leak)
       if (path === "/api/deposits/create" && request.method === "POST") {
         const body = await request.json();
         const { id, uid, name, email, method, amount, coins, trxId } = body;
         const cleanTrx = (trxId || "").trim().toUpperCase();
         if (!uid || !cleanTrx) return json({ ok: false, error: "Missing uid or trxId" }, 400);
-        const rlDep = await checkHybridRateLimit(env.DB, `dep_create:${getClientIp(request)}:${uid}`, 5, 5 * 60 * 1000, 15 * 60 * 1000, true, 10 * 1000);
+        const rlDep = await checkHybridRateLimit(env.DB, `dep_create:${getClientIp(request)}:${uid}`, 15, 5 * 60 * 1000, 5 * 60 * 1000, true, 2000);
         if (!rlDep.allowed) {
           return json({ ok: false, rateLimited: true, retryAfterSec: rlDep.retryAfterSec, error: `⏳ অতিরিক্ত ডিপোজিট রিকোয়েস্ট! অনুগ্রহ করে ${formatRetryBn(rlDep.retryAfterSec)} পর চেষ্টা করুন।` }, 429);
         }
@@ -3567,43 +3554,20 @@ export default {
         const amt = roundCoin(amount);
         const c = roundCoin(coins || Math.floor(amt / 7) || 3);
 
-        // Strict multi-table duplicate & lock check (prevents SAME TrxID across bKash/Nagad/Rocket or ANY account!)
+        // Strict multi-table check: ONLY APPROVED/USED or ADMIN-LOCKED TrxIDs are blocked forever!
+        // Rejected TrxIDs can be retried freely as many times as needed!
         const isStarsMethod = String(method || "").toLowerCase().includes("star");
-        const [usedRow, existingDepAny, smsLocked] = await Promise.all([
+        const [usedRow, existingApprovedDep, smsLocked] = await Promise.all([
           env.DB.prepare(`SELECT 1 FROM used_trx WHERE UPPER(trxId) = ? LIMIT 1`).bind(cleanTrx).first(),
-          env.DB.prepare(`SELECT id, uid, method, status FROM deposits WHERE UPPER(trxId) = ? AND status IN ('approved', 'pending') LIMIT 1`).bind(cleanTrx).first(),
+          env.DB.prepare(`SELECT id, uid, method, status FROM deposits WHERE UPPER(trxId) = ? AND status = 'approved' LIMIT 1`).bind(cleanTrx).first(),
           env.DB.prepare(`SELECT * FROM gateway_sms WHERE UPPER(trxId) = ? LIMIT 1`).bind(cleanTrx).first()
         ]);
 
-        if (usedRow || (existingDepAny && existingDepAny.status === 'approved') || (smsLocked && (smsLocked.claimed === 1 || smsLocked.claimType === 'user'))) {
-          return json({ ok: false, duplicate: true, error: "⚠️ এই TrxID ইতিমধ্যে ব্যবহার করা হয়েছে! একই TrxID দ্বিতীয়বার গ্রহণযোগ্য নয়।" }, 400);
+        if (usedRow || existingApprovedDep || (smsLocked && (smsLocked.claimType === 'user' || (smsLocked.claimed === 1 && smsLocked.claimType !== 'time_expired')))) {
+          return json({ ok: false, duplicate: true, error: "⚠️ এই TrxID ইতিমধ্যেই একবার অ্যাপ্রুভ (ব্যবহৃত) হয়ে গেছে! একই TrxID দ্বিতীয়বার ব্যবহার করা যাবে না।" }, 400);
         }
         if (smsLocked && smsLocked.claimType === 'admin') {
           return json({ ok: false, duplicate: true, error: "⚠️ এই ট্রানজ্যাকশন আইডিটি অ্যাডমিন কর্তৃক পার্সোনাল হিসেবে লক করা হয়েছে।" }, 400);
-        }
-        if (smsLocked && smsLocked.claimType === 'time_expired') {
-          return json({ ok: false, duplicate: true, error: "❌ টাকা পাঠানোর ৩০ মিনিট সময় পার হয়ে গেছে! ৩০ মিনিটের পুরোনো ট্রানজ্যাকশন গ্রহণযোগ্য নয়।" }, 400);
-        }
-        if (existingDepAny && existingDepAny.status === 'pending') {
-          return json({
-            ok: false,
-            duplicate: true,
-            pending: true,
-            error: `⏳ এই TrxID ইতিমধ্যেই (${existingDepAny.method || 'Deposit'}) পেন্ডিং অবস্থায় আছে! একই TrxID দিয়ে bKash/Nagad/Rocket-এ পুনরায় সাবমিট করা যাবে না।`
-          }, 400);
-        }
-
-        // Smart Online Auto-Reject vs Offline Pending (For bKash / Nagad / Rocket)
-        if (!isStarsMethod && !smsLocked) {
-          const gwStatus = await getGatewayOnlineStatus(env.DB);
-          if (gwStatus.online) {
-            return json({
-              ok: false,
-              autoRejected: true,
-              gatewayOnline: true,
-              error: "❌ এই TrxID-র কোনো পেমেন্ট পাওয়া যায়নি! সঠিক TrxID দিন (অথবা টাকা পাঠিয়ে ১০–১৫ সেকেন্ড অপেক্ষা করে আবার চেষ্টা করুন)।"
-            }, 400);
-          }
         }
 
         // Backfill missing user email/name on user_wallets
@@ -3618,34 +3582,71 @@ export default {
           `).bind(cleanDepEmail, cleanDepEmail, cleanDepName, cleanDepName, uid).run().catch(() => {});
         }
 
-        const safeDepId = isStarsMethod ? depId : `DEP-${cleanTrx}`;
+        // AUTO GATEWAY METHODS (bKash / Nagad / Rocket): ZERO Pending Queue! Instant Approve or Reject ONLY!
+        if (!isStarsMethod) {
+          if (!smsLocked) {
+            const gwStatus = await getGatewayOnlineStatus(env.DB);
+            if (!gwStatus.online) {
+              return json({
+                ok: false,
+                gatewayOffline: true,
+                gatewayOnline: false,
+                error: "⚠️ পেমেন্ট সার্ভার বর্তমানে অফলাইন আছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।"
+              }, 503);
+            }
+            return json({
+              ok: false,
+              autoRejected: true,
+              gatewayOnline: true,
+              error: "❌ এই TrxID পাওয়া যায়নি (Rejected)! অনুগ্রহ করে সঠিক TrxID দিয়ে আবার চেষ্টা করুন।"
+            }, 400);
+          }
+
+          // SMS exists (no 30-min expiration!) — Check exact Taka amount WITHOUT revealing real amount!
+          const realSmsAmt = Math.round(Number(smsLocked.amount) || 0);
+          if (realSmsAmt !== Math.round(amt)) {
+            return json({
+              ok: false,
+              autoRejected: true,
+              amountMismatch: true,
+              error: "❌ আপনার দেওয়া অ্যামাউন্ট (টাকা) ভুল হয়েছে! অনুগ্রহ করে সঠিক (Real) অ্যামাউন্ট দিয়ে আবার চেষ্টা করুন।"
+            }, 400);
+          }
+
+          // Valid TrxID + Exact Amount matched! Do NOT create a pending row — proceed immediately to /api/gateway/verify-deposit for atomic approval!
+          const safeDepId = `DEP-${cleanTrx}`;
+          return json({ ok: true, id: safeDepId, verifiedReady: true });
+        }
+
+        // Telegram Stars ONLY (manual verification via Telegram)
+        const existingPendingStar = await env.DB.prepare(`SELECT id FROM deposits WHERE UPPER(trxId) = ? AND status = 'pending' LIMIT 1`).bind(cleanTrx).first();
+        if (existingPendingStar) {
+          return json({ ok: false, duplicate: true, pending: true, error: "⏳ এই রিকোয়েস্টটি ইতিমধ্যেই পেন্ডিং অবস্থায় আছে।" }, 400);
+        }
+
         await env.DB.prepare(`
           INSERT INTO deposits (id, uid, name, email, method, amount, coins, trxId, status, createdAt)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
           ON CONFLICT(id) DO NOTHING
-        `).bind(safeDepId, uid, name || "User", email || "", method || "bKash", amt, c, cleanTrx, now).run();
+        `).bind(depId, uid, name || "User", email || "", method || "Telegram Stars", amt, c, cleanTrx, now).run();
 
         await env.DB.prepare(`
           INSERT INTO transactions (id, uid, kind, title, game, info, amount, status, createdAt)
           VALUES (?, ?, 'TOP-UP', ?, ?, ?, ?, 'pending', ?)
           ON CONFLICT(id) DO NOTHING
         `).bind(
-          safeDepId,
+          depId,
           uid,
-          `Wallet Top-up (${method || 'bKash'})`,
-          `Top-up: ${method || 'bKash'}`,
-          `${method || 'bKash'} • ${cleanTrx}`,
+          `Wallet Top-up (${method || 'Telegram Stars'})`,
+          `Top-up: ${method || 'Telegram Stars'}`,
+          `${method || 'Telegram Stars'} • ${cleanTrx}`,
           amt,
           now
         ).run().catch(() => { });
 
-        // Alert admin on Telegram (only if SMS not already matched -> genuine offline/Stars pending request)
-        if (isStarsMethod || !smsLocked) {
-          const offlineTag = isStarsMethod ? '' : '\n⚠️ <i>(Gateway App Offline — Manual Review Needed)</i>';
-          await sendTelegram(ADMIN_TG_ID, `💰 <b>NEW PENDING DEPOSIT!</b>\n\n👤 <b>User:</b> ${name || 'User'} (<code>${email || 'No email'}</code>)\n🆔 <b>UID:</b> <code>${uid}</code>\n📱 <b>Method:</b> ${method || 'bKash'}\n💵 <b>Amount:</b> ৳${amt} (${c} PP Coins)\n🧾 <b>TrxID:</b> <code>${cleanTrx}</code>${offlineTag}`);
-        }
+        await sendTelegram(ADMIN_TG_ID, `💰 <b>NEW PENDING DEPOSIT!</b>\n\n👤 <b>User:</b> ${name || 'User'} (<code>${email || 'No email'}</code>)\n🆔 <b>UID:</b> <code>${uid}</code>\n📱 <b>Method:</b> ${method || 'Telegram Stars'}\n💵 <b>Amount:</b> ৳${amt} (${c} PP Coins)\n🧾 <b>TrxID:</b> <code>${cleanTrx}</code>`);
 
-        return json({ ok: true, id: safeDepId });
+        return json({ ok: true, id: depId });
       }
 
       // 8a-2. Cloudflare D1 Pending Deposits Fetch
@@ -4595,7 +4596,7 @@ export default {
         if (wantSms) {
           const r4 = (mode === "all" || (rawSections && rawSections.includes("gateway_sms")))
             ? await env.DB.prepare(`DELETE FROM gateway_sms`).run()
-            : await env.DB.prepare(`DELETE FROM gateway_sms WHERE claimed = 1 OR receivedAt < ?`).bind(Date.now() - 30 * 60 * 1000).run();
+            : await env.DB.prepare(`DELETE FROM gateway_sms WHERE claimed = 1 AND claimType != 'time_expired'`).run();
           dSms = r4?.meta?.changes || 0;
         }
 
