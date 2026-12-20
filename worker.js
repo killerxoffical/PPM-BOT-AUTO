@@ -1194,9 +1194,21 @@ const USER_NOTIFY_BOT_TOKEN = (_rawEnvBotToken && !_rawEnvBotToken.startsWith("8
     : "9167796298:AAFx9ul92fQuKZ_INJO7Kas-rO2npWyry8Q";
 const ORDER_LOG_CHANNEL = process.env.ORDER_LOG_CHANNEL || "@ppmododderlog";
 
-// 409 Conflict প্রতিরোধে safe polling
-const userNotifyBot = new TelegramBot(USER_NOTIFY_BOT_TOKEN, { polling: true });
-userNotifyBot.on("polling_error", () => {});
+// Webhook mode (wakes Render automatically when any user messages @ppquest_bot; prevents 409 Conflict)
+const WEBHOOK_BASE = (process.env.RENDER_EXTERNAL_URL || "https://ppm-bot-auto.onrender.com").replace(/\/+$/, "");
+const WEBHOOK_PATH = "/tg-bot-webhook";
+const userNotifyBot = new TelegramBot(USER_NOTIFY_BOT_TOKEN, { polling: false });
+app.post(WEBHOOK_PATH, (req, res) => {
+    res.sendStatus(200);
+    try {
+        if (req.body && typeof req.body === "object") {
+            userNotifyBot.processUpdate(req.body);
+        }
+    } catch (e) {}
+});
+userNotifyBot.setWebHook(`${WEBHOOK_BASE}${WEBHOOK_PATH}`, { drop_pending_updates: false })
+    .then(() => console.log(`[Bot] Webhook active -> ${WEBHOOK_BASE}${WEBHOOK_PATH}`))
+    .catch((err) => console.error("[Bot] setWebHook error:", err && err.message));
 
 let BOT_USERNAME = "ppquest_bot";
 userNotifyBot.getMe().then((me) => {
