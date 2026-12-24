@@ -1189,7 +1189,7 @@ setTimeout(runRetentionOnce, 5 * 60 * 1000);
 
 // ---------------- 3. CONFIGURATIONS ----------------
 const _rawEnvBotToken = (process.env.USER_NOTIFY_BOT_TOKEN || "").trim();
-const USER_NOTIFY_BOT_TOKEN = (_rawEnvBotToken && !_rawEnvBotToken.startsWith("8906230491:"))
+const USER_NOTIFY_BOT_TOKEN = (_rawEnvBotToken && !_rawEnvBotToken.startsWith("8906230491:") && !_rawEnvBotToken.includes("AAFx9ul92fQuKZ"))
     ? _rawEnvBotToken
     : "9167796298:AAHQt--xMDgB01_2cIuK7VYElvuf8lKk5AE";
 const ORDER_LOG_CHANNEL = process.env.ORDER_LOG_CHANNEL || "@ppmododderlog";
@@ -1206,9 +1206,19 @@ app.post(WEBHOOK_PATH, (req, res) => {
         }
     } catch (e) {}
 });
-userNotifyBot.setWebHook(`${WEBHOOK_BASE}${WEBHOOK_PATH}`, { drop_pending_updates: false })
-    .then(() => console.log(`[Bot] Webhook active -> ${WEBHOOK_BASE}${WEBHOOK_PATH}`))
-    .catch((err) => console.error("[Bot] setWebHook error:", err && err.message));
+async function ensureBotWebhook() {
+    const targetUrl = `${WEBHOOK_BASE}${WEBHOOK_PATH}`;
+    try {
+        const info = await userNotifyBot.getWebHookInfo();
+        if (!info || info.url !== targetUrl) {
+            await userNotifyBot.setWebHook(targetUrl, { drop_pending_updates: false });
+            console.log(`[Bot] Webhook restored -> ${targetUrl}`);
+        }
+    } catch (e) {
+        try { await userNotifyBot.setWebHook(targetUrl, { drop_pending_updates: false }); } catch (_) {}
+    }
+}
+ensureBotWebhook();
 
 let BOT_USERNAME = "ppquest_bot";
 userNotifyBot.getMe().then((me) => {
@@ -5790,6 +5800,7 @@ async function startMasterWorker() {
     initPrimeAutoResponder().catch(() => {});
     setInterval(() => {
         initPrimeAutoResponder().catch(() => {});
+        ensureBotWebhook().catch(() => {});
     }, 5 * 60 * 1000);
     let primeReinitTimer = null;
     db.collection("tg_accounts").onSnapshot((snap) => {
@@ -5804,6 +5815,7 @@ async function startMasterWorker() {
             initPrimeAutoResponder().catch(() => {});
     setInterval(() => {
         initPrimeAutoResponder().catch(() => {});
+        ensureBotWebhook().catch(() => {});
     }, 5 * 60 * 1000);
         }, 3000);
     }, (err) => console.warn("[TG ACCOUNTS SNAPSHOT WARN]:", err.message));
