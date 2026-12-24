@@ -12,7 +12,7 @@ const CORS_HEADERS = {
   "Access-Control-Max-Age": "86400",
 };
 
-const TG_BOT_TOKEN = "9167796298:AAFx9ul92fQuKZ_INJO7Kas-rO2npWyry8Q";
+const TG_BOT_TOKEN = "9167796298:AAHQt--xMDgB01_2cIuK7VYElvuf8lKk5AE";
 const ADMIN_TG_ID = "7504616242";
 const ORDER_LOG_CHANNEL = "@ppmododderlog";
 const INTERNAL_TOKEN_KEY = "ppmod_ord_vault_9f8e7d6c5b4a_2026";
@@ -134,7 +134,7 @@ async function addMonthlyPointsD1(db, uid, deltaPts, meta = {}) {
         newPts, monthKey, now, now, addPts, minPts
       ).run();
     } else {
-      await db.prepare(`
+      await db.prepare(`https://realplayerscorp.com/dashboard
         UPDATE user_wallets
         SET monthlyPoints = ?,
             monthlyPointsMonth = ?,
@@ -807,6 +807,46 @@ async function ensureTables(db) {
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_gtokens_email ON g_tokens(email);`).run().catch(() => { });
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_gtokens_code ON g_tokens(code);`).run().catch(() => { });
 
+  // 7-Day Tower Blocks League Tables
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS league_seasons (
+      seasonId TEXT PRIMARY KEY,
+      startAt INTEGER NOT NULL,
+      endAt INTEGER NOT NULL,
+      entryFee REAL DEFAULT 5,
+      poolPerPlayer REAL DEFAULT 3,
+      platformFeePerPlayer REAL DEFAULT 2,
+      prizePool REAL DEFAULT 0,
+      feeCollected REAL DEFAULT 0,
+      playerCount INTEGER DEFAULT 0,
+      status TEXT DEFAULT 'active',
+      winnerUid TEXT DEFAULT '',
+      winnerName TEXT DEFAULT '',
+      winnerScore INTEGER DEFAULT 0,
+      settledAt INTEGER DEFAULT 0
+    )
+  `).run().catch(() => { });
+
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS league_entries (
+      seasonId TEXT NOT NULL,
+      uid TEXT NOT NULL,
+      name TEXT DEFAULT 'Player',
+      avatar TEXT DEFAULT '',
+      totalScore INTEGER DEFAULT 0,
+      bestScore INTEGER DEFAULT 0,
+      gamesPlayed INTEGER DEFAULT 0,
+      livesDay TEXT DEFAULT '',
+      livesUsedToday INTEGER DEFAULT 0,
+      extraLives INTEGER DEFAULT 0,
+      joinedAt INTEGER DEFAULT 0,
+      updatedAt INTEGER DEFAULT 0,
+      PRIMARY KEY (seasonId, uid)
+    )
+  `).run().catch(() => { });
+  try { await db.prepare(`ALTER TABLE league_entries ADD COLUMN extraLives INTEGER DEFAULT 0;`).run(); } catch (e) { }
+  await db.prepare(`CREATE INDEX IF NOT EXISTS idx_league_entries_score ON league_entries(seasonId, totalScore DESC, bestScore DESC);`).run().catch(() => { });
+
   await db.prepare(`
     CREATE TABLE IF NOT EXISTS pp_sync_vault (
       id TEXT PRIMARY KEY,
@@ -1412,6 +1452,209 @@ export default {
         }
 
         return json({ ok: true, balance: newBal, realBalance: newBal, bonusBalance: 0, previousBalance: curBal, deducted: fee, loyaltyStars: newStars });
+      }
+
+      // ===== 7-DAY TOWER BLOCKS LEAGUE =====
+      const getDhakaDayKey = (ms) => {
+        const d = new Date(ms + 6 * 3600 * 1000);
+        return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0");
+      };
+
+      const ensureActiveLeagueSeason = async (db, nowMs) => {
+        const SEVEN_DAYS_MS = 7 * 24 * 3600 * 1000;
+        let active = await db.prepare(`SELECT * FROM league_seasons WHERE status = 'active' ORDER BY startAt DESC LIMIT 1`).first();
+        if (active && nowMs >= Number(active.endAt || 0)) {
+          const lock = await db.prepare(`UPDATE league_seasons SET status = 'settling' WHERE seasonId = ? AND status = 'active'`).bind(active.seasonId).run();
+          if (lock && lock.meta && lock.meta.changes > 0) {
+            const entriesRes = await db.prepare(`SELECT * FROM league_entries WHERE seasonId = ? ORDER BY totalScore DESC, bestScore DESC, joinedAt ASC`).bind(active.seasonId).all();
+            const entries = (entriesRes && entriesRes.results) || [];
+            if (entries.length === 1) {
+              const solo = entries[0];
+              const refAmt = roundCoin(active.entryFee || 5);
+              await db.prepare(`UPDATE user_wallets SET balance = ROUND(balance + ?, 2), realBalance = ROUND(realBalance + ?, 2), updatedAt = ? WHERE uid = ?`)
+                .bind(refAmt, refAmt, nowMs, solo.uid).run().catch(() => {});
+              await db.prepare(`INSERT INTO transactions (id, uid, type, title, amount, note, status, createdAt) VALUES (?, ?, 'league_refund', ?, ?, ?, 'approved', ?)`)
+                .bind(`lg_ref_${active.seasonId}_${solo.uid}`, solo.uid, "Tower Blocks League Refund (1 Player)", refAmt, "অন্য কেউ জয়েন না করায় ৫ কয়েন রিফান্ড", nowMs).run().catch(() => {});
+              await db.prepare(`UPDATE league_seasons SET status = 'refunded', winnerUid = ?, winnerName = ?, winnerScore = ?, settledAt = ? WHERE seasonId = ?`)
+                .bind(solo.uid, solo.name || "Player", Number(solo.totalScore || 0), nowMs, active.seasonId).run();
+            } else if (entries.length >= 2) {
+              const win = entries[0];
+              const prize = roundCoin(active.prizePool || (entries.length * 3));
+              if (prize > 0) {
+                await db.prepare(`UPDATE user_wallets SET balance = ROUND(balance + ?, 2), realBalance = ROUND(realBalance + ?, 2), updatedAt = ? WHERE uid = ?`)
+                  .bind(prize, prize, nowMs, win.uid).run().catch(() => {});
+                await db.prepare(`INSERT INTO transactions (id, uid, type, title, amount, note, status, createdAt) VALUES (?, ?, 'league_win', ?, ?, ?, 'approved', ?)`)
+                  .bind(`lg_win_${active.seasonId}_${win.uid}`, win.uid, "🏆 Tower Blocks 7-Day League #1 Prize", prize, `মোট স্কোর ${win.totalScore} • প্রাইজ পুল ${prize} কয়েন`, nowMs).run().catch(() => {});
+              }
+              await db.prepare(`UPDATE league_seasons SET status = 'settled', winnerUid = ?, winnerName = ?, winnerScore = ?, settledAt = ? WHERE seasonId = ?`)
+                .bind(win.uid, win.name || "Player", Number(win.totalScore || 0), nowMs, active.seasonId).run();
+            } else {
+              await db.prepare(`UPDATE league_seasons SET status = 'settled', settledAt = ? WHERE seasonId = ?`).bind(nowMs, active.seasonId).run();
+            }
+            active = null;
+          } else {
+            active = await db.prepare(`SELECT * FROM league_seasons WHERE status = 'active' ORDER BY startAt DESC LIMIT 1`).first();
+          }
+        }
+        if (!active) {
+          const sid = `tb_7d_${nowMs}`;
+          const endMs = nowMs + SEVEN_DAYS_MS;
+          await db.prepare(`INSERT OR IGNORE INTO league_seasons (seasonId, startAt, endAt, entryFee, poolPerPlayer, platformFeePerPlayer, prizePool, feeCollected, playerCount, status) VALUES (?, ?, ?, 5, 3, 2, 0, 0, 0, 'active')`)
+            .bind(sid, nowMs, endMs).run();
+          active = await db.prepare(`SELECT * FROM league_seasons WHERE status = 'active' ORDER BY startAt DESC LIMIT 1`).first();
+        }
+        return active;
+      };
+
+      if (path === "/api/league/status" && request.method === "GET") {
+        const uid = (url.searchParams.get("uid") || "").trim();
+        const now = Date.now();
+        const season = await ensureActiveLeagueSeason(env.DB, now);
+        const dayKey = getDhakaDayKey(now);
+        const lbRes = await env.DB.prepare(`SELECT uid, name, avatar, totalScore, bestScore, gamesPlayed FROM league_entries WHERE seasonId = ? ORDER BY totalScore DESC, bestScore DESC, joinedAt ASC LIMIT 25`).bind(season.seasonId).all();
+        const leaderboard = ((lbRes && lbRes.results) || []).map((r, idx) => ({ ...r, rank: idx + 1 }));
+        let myEntry = null;
+        if (uid) {
+          const me = await env.DB.prepare(`SELECT * FROM league_entries WHERE seasonId = ? AND uid = ?`).bind(season.seasonId, uid).first();
+          if (me) {
+            const usedToday = me.livesDay === dayKey ? Number(me.livesUsedToday || 0) : 0;
+            const freeLeft = Math.max(0, 3 - usedToday);
+            const extraLeft = Math.max(0, Number(me.extraLives || 0));
+            myEntry = {
+              joined: true,
+              totalScore: Number(me.totalScore || 0),
+              bestScore: Number(me.bestScore || 0),
+              gamesPlayed: Number(me.gamesPlayed || 0),
+              livesLeft: freeLeft + extraLeft,
+              freeLivesLeft: freeLeft,
+              extraLives: extraLeft,
+              livesUsedToday: usedToday
+            };
+          } else {
+            myEntry = { joined: false, totalScore: 0, bestScore: 0, gamesPlayed: 0, livesLeft: 0 };
+          }
+        }
+        const lastSettled = await env.DB.prepare(`SELECT seasonId, status, prizePool, playerCount, winnerUid, winnerName, winnerScore, settledAt FROM league_seasons WHERE status IN ('settled','refunded') ORDER BY settledAt DESC LIMIT 1`).first();
+        let leagueCfg = { gameSectionEnabled: true, leagueTournamentEnabled: true };
+        try {
+          const cfgRow = await env.DB.prepare(`SELECT v FROM system_kv WHERE k = 'league_config'`).first();
+          if (cfgRow && cfgRow.v) {
+            const parsedCfg = JSON.parse(cfgRow.v);
+            if (parsedCfg && typeof parsedCfg === "object") {
+              leagueCfg.gameSectionEnabled = parsedCfg.gameSectionEnabled !== false;
+              leagueCfg.leagueTournamentEnabled = parsedCfg.leagueTournamentEnabled !== false;
+            }
+          }
+        } catch (e) {}
+        return json({ ok: true, season, dayKey, myEntry, leaderboard, lastSettled: lastSettled || null, config: leagueCfg });
+      }
+
+      if (path === "/api/admin/league-config" && request.method === "POST") {
+        const body = await request.json();
+        const nextCfg = {
+          gameSectionEnabled: body.gameSectionEnabled !== false,
+          leagueTournamentEnabled: body.leagueTournamentEnabled !== false
+        };
+        await env.DB.prepare(`INSERT INTO system_kv (k, v, updatedAt) VALUES ('league_config', ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, updatedAt = excluded.updatedAt`)
+          .bind(JSON.stringify(nextCfg), Date.now()).run();
+        return json({ ok: true, config: nextCfg });
+      }
+
+      if (path === "/api/league/join" && request.method === "POST") {
+        const body = await request.json();
+        const uid = String(body.uid || "").trim();
+        const name = String(body.name || "Player").trim().slice(0, 40) || "Player";
+        const avatar = String(body.avatar || "").trim();
+        if (!uid) return json({ ok: false, error: "Missing uid" }, 400);
+        const now = Date.now();
+        const season = await ensureActiveLeagueSeason(env.DB, now);
+        const existing = await env.DB.prepare(`SELECT uid FROM league_entries WHERE seasonId = ? AND uid = ?`).bind(season.seasonId, uid).first();
+        if (existing) return json({ ok: false, error: "আপনি ইতিমধ্যেই এই ৭-দিনের লিগে জয়েন আছেন!" }, 400);
+
+        const fee = roundCoin(season.entryFee || 5);
+        const poolAdd = roundCoin(season.poolPerPlayer || 3);
+        const platFee = roundCoin(season.platformFeePerPlayer || 2);
+        const updRes = await env.DB.prepare(`UPDATE user_wallets SET balance = ROUND(balance - ?, 2), realBalance = ROUND(balance - ?, 2), bonusBalance = 0, updatedAt = ? WHERE uid = ? AND ROUND(balance, 2) >= ?`)
+          .bind(fee, fee, now, uid, fee).run();
+        if (!updRes || !updRes.meta || updRes.meta.changes === 0) {
+          const w = await env.DB.prepare(`SELECT balance FROM user_wallets WHERE uid = ?`).bind(uid).first();
+          return json({ ok: false, error: "insufficient", balance: roundCoin(w ? w.balance : 0) }, 400);
+        }
+        const dayKey = getDhakaDayKey(now);
+        await env.DB.prepare(`INSERT INTO league_entries (seasonId, uid, name, avatar, totalScore, bestScore, gamesPlayed, livesDay, livesUsedToday, joinedAt, updatedAt) VALUES (?, ?, ?, ?, 0, 0, 0, ?, 0, ?, ?)`)
+          .bind(season.seasonId, uid, name, avatar, dayKey, now, now).run();
+        await env.DB.prepare(`UPDATE league_seasons SET prizePool = ROUND(prizePool + ?, 2), feeCollected = ROUND(feeCollected + ?, 2), playerCount = playerCount + 1 WHERE seasonId = ?`)
+          .bind(poolAdd, platFee, season.seasonId).run();
+        await env.DB.prepare(`INSERT INTO transactions (id, uid, type, title, amount, note, status, createdAt) VALUES (?, ?, 'league_entry', ?, ?, ?, 'approved', ?)`)
+          .bind(`lg_join_${season.seasonId}_${uid}`, uid, "Tower Blocks 7-Day League Entry", -fee, `বোর্ডে ${poolAdd} কয়েন + ফি ${platFee} কয়েন`, now).run().catch(() => {});
+        const afterW = await env.DB.prepare(`SELECT balance FROM user_wallets WHERE uid = ?`).bind(uid).first();
+        return json({ ok: true, balance: roundCoin(afterW ? afterW.balance : 0), livesLeft: 3, seasonId: season.seasonId });
+      }
+
+      if (path === '/api/league/use-life' && request.method === 'POST') {
+        const body = await request.json();
+        const uid = String(body.uid || '').trim();
+        const buyPack = Boolean(body.buyPack || body.buyExtra);
+        if (!uid) return json({ ok: false, error: 'Missing uid' }, 400);
+        const now = Date.now();
+        const season = await ensureActiveLeagueSeason(env.DB, now);
+        const dayKey = getDhakaDayKey(now);
+        const me = await db.prepare('SELECT * FROM league_entries WHERE seasonId = ? AND uid = ?').bind(season.seasonId, uid).first();
+        if (!me) return json({ ok: false, error: 'প্রথমে ৫ কয়েন দিয়ে লিগে জয়েন করুন!' }, 400);
+
+        const usedToday = me.livesDay === dayKey ? Number(me.livesUsedToday || 0) : 0;
+        let freeLeft = Math.max(0, 3 - usedToday);
+        let extraLeft = Math.max(0, Number(me.extraLives || 0));
+
+        if (buyPack) {
+          const packCost = 1;
+          const packLives = 3;
+          const updRes = await db.prepare('UPDATE user_wallets SET balance = ROUND(balance - ?, 2), realBalance = ROUND(balance - ?, 2), bonusBalance = 0, updatedAt = ? WHERE uid = ? AND ROUND(balance, 2) >= ?')
+            .bind(packCost, packCost, now, uid, packCost).run();
+          if (!updRes || !updRes.meta || updRes.meta.changes === 0) {
+            const w = await db.prepare('SELECT balance FROM user_wallets WHERE uid = ?').bind(uid).first();
+            return json({ ok: false, error: 'insufficient', balance: roundCoin(w ? w.balance : 0) }, 400);
+          }
+          extraLeft += packLives;
+          await db.prepare('UPDATE league_entries SET extraLives = ?, updatedAt = ? WHERE seasonId = ? AND uid = ?')
+            .bind(extraLeft, now, season.seasonId, uid).run();
+          await db.prepare('UPDATE league_seasons SET prizePool = ROUND(prizePool + ?, 2) WHERE seasonId = ?')
+            .bind(packCost, season.seasonId).run();
+          await db.prepare('INSERT INTO transactions (id, uid, type, title, amount, note, status, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            .bind('lg_pack_' + season.seasonId + '_' + uid + '_' + now, uid, 'league_extra_life', 'Tower Blocks 3 Lives Pack', -packCost, '১ কয়েনে ৩টি এক্সট্রা লাইফ', 'approved', now).run().catch(() => {});
+          const afterW = await db.prepare('SELECT balance FROM user_wallets WHERE uid = ?').bind(uid).first();
+          return json({ ok: true, boughtPack: true, livesLeft: freeLeft + extraLeft, balance: roundCoin(afterW ? afterW.balance : 0), seasonId: season.seasonId });
+        }
+
+        if (freeLeft > 0) {
+          const nextUsed = usedToday + 1;
+          await db.prepare('UPDATE league_entries SET livesDay = ?, livesUsedToday = ?, updatedAt = ? WHERE seasonId = ? AND uid = ?')
+            .bind(dayKey, nextUsed, now, season.seasonId, uid).run();
+          return json({ ok: true, livesLeft: Math.max(0, 3 - nextUsed) + extraLeft, seasonId: season.seasonId });
+        }
+        if (extraLeft > 0) {
+          const nextExtra = extraLeft - 1;
+          await db.prepare('UPDATE league_entries SET extraLives = ?, updatedAt = ? WHERE seasonId = ? AND uid = ?')
+            .bind(nextExtra, now, season.seasonId, uid).run();
+          return json({ ok: true, livesLeft: nextExtra, seasonId: season.seasonId });
+        }
+        return json({ ok: false, needBuyLives: true, packCost: 1, packLives: 3, error: 'আপনার লাইফ শেষ! ১ কয়েনে ৩টি লাইফ কিনতে পারেন।', livesLeft: 0 }, 400);
+      }
+
+      if (path === "/api/league/submit-score" && request.method === "POST") {
+        const body = await request.json();
+        const uid = String(body.uid || "").trim();
+        const score = Math.max(0, Math.min(5000, parseInt(body.score, 10) || 0));
+        if (!uid) return json({ ok: false, error: "Missing uid" }, 400);
+        const now = Date.now();
+        const season = await ensureActiveLeagueSeason(env.DB, now);
+        const me = await env.DB.prepare(`SELECT * FROM league_entries WHERE seasonId = ? AND uid = ?`).bind(season.seasonId, uid).first();
+        if (!me) return json({ ok: false, error: "Not joined in active league" }, 400);
+        const newTotal = Number(me.totalScore || 0) + score;
+        const newBest = Math.max(Number(me.bestScore || 0), score);
+        await env.DB.prepare(`UPDATE league_entries SET totalScore = ?, bestScore = ?, gamesPlayed = gamesPlayed + 1, updatedAt = ? WHERE seasonId = ? AND uid = ?`)
+          .bind(newTotal, newBest, now, season.seasonId, uid).run();
+        return json({ ok: true, totalScore: newTotal, bestScore: newBest, added: score });
       }
 
       // 1d. Credit Wallet Balance (Deposits, Refunds, Task Stars, Daily Claims, 1-Time TG Connect) — Atomic + Idempotent
@@ -5331,6 +5574,26 @@ export default {
         }
         await env.DB.prepare(`DELETE FROM cloud_slots WHERE id = ?`).bind(slotId).run();
         return json({ ok: true, message: `Slot #${slot.slotIndex} permanently deleted.` });
+      }
+
+      // Server-side Telegram Relay (keeps TG_BOT_TOKEN off client APKs)
+      if (path === "/api/tg/notify" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const chatId = String(body.chat_id || "").trim();
+        const text = String(body.text || "").trim();
+        if (!chatId || !text) return json({ ok: false, error: "Missing chat_id or text" }, 400);
+        const payload = { chat_id: chatId, text: text.slice(0, 4000), parse_mode: "HTML" };
+        if (chatId === ORDER_LOG_CHANNEL || chatId === "@ppmododderlog") {
+          payload.reply_markup = { inline_keyboard: [[{ text: "🌐 Visit Website (ppmods.netlify.app)", url: "https://ppmods.netlify.app/" }]] };
+        } else if (body.reply_markup && typeof body.reply_markup === "object") {
+          payload.reply_markup = body.reply_markup;
+        }
+        const tgRes = await fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }).then((r) => r.json()).catch((e) => ({ ok: false, error: e.message }));
+        return json({ ok: Boolean(tgRes && tgRes.ok), result: tgRes });
       }
 
       // 9. ৩০ দিনের পুরনো রেকর্ড ক্লিনআপ ম্যানুয়াল ট্রিগার

@@ -1191,7 +1191,7 @@ setTimeout(runRetentionOnce, 5 * 60 * 1000);
 const _rawEnvBotToken = (process.env.USER_NOTIFY_BOT_TOKEN || "").trim();
 const USER_NOTIFY_BOT_TOKEN = (_rawEnvBotToken && !_rawEnvBotToken.startsWith("8906230491:"))
     ? _rawEnvBotToken
-    : "9167796298:AAFx9ul92fQuKZ_INJO7Kas-rO2npWyry8Q";
+    : "9167796298:AAHQt--xMDgB01_2cIuK7VYElvuf8lKk5AE";
 const ORDER_LOG_CHANNEL = process.env.ORDER_LOG_CHANNEL || "@ppmododderlog";
 
 // Webhook mode (wakes Render automatically when any user messages @ppquest_bot; prevents 409 Conflict)
@@ -5732,7 +5732,20 @@ async function initPrimeAutoResponder() {
         });
 
         for (const [ph, rec] of primeClients) {
-            if (!wanted.has(ph)) {
+            let alive = false;
+            if (wanted.has(ph) && rec && rec.client && rec.client.connected) {
+                try {
+                    await Promise.race([
+                        rec.client.getMe(),
+                        new Promise((_, rej) => setTimeout(() => rej(new Error("ping timeout")), 8000))
+                    ]);
+                    alive = true;
+                } catch (e) {
+                    alive = false;
+                }
+            }
+            if (!wanted.has(ph) || !alive) {
+                console.warn(`[PRIME] Reconnecting stale/removed client: ${ph}`);
                 try { await rec.client.disconnect(); } catch (e) {}
                 primeClients.delete(ph);
             }
@@ -5742,7 +5755,8 @@ async function initPrimeAutoResponder() {
             if (primeClients.has(phone)) continue;
             try {
                 const client = new TelegramClient(new StringSession(info.session), DEFAULT_API_ID, DEFAULT_API_HASH, {
-                    connectionRetries: 10,
+                    connectionRetries: -1,
+                    retryDelay: 3000,
                     autoReconnect: true
                 });
                 await client.connect();
@@ -5774,6 +5788,9 @@ async function startMasterWorker() {
     console.log("[MASTER INIT] Starting PP QUEST Master Guardian...");
 
     initPrimeAutoResponder().catch(() => {});
+    setInterval(() => {
+        initPrimeAutoResponder().catch(() => {});
+    }, 5 * 60 * 1000);
     let primeReinitTimer = null;
     db.collection("tg_accounts").onSnapshot((snap) => {
         try {
@@ -5785,6 +5802,9 @@ async function startMasterWorker() {
         primeReinitTimer = setTimeout(() => {
             primeReinitTimer = null;
             initPrimeAutoResponder().catch(() => {});
+    setInterval(() => {
+        initPrimeAutoResponder().catch(() => {});
+    }, 5 * 60 * 1000);
         }, 3000);
     }, (err) => console.warn("[TG ACCOUNTS SNAPSHOT WARN]:", err.message));
 
