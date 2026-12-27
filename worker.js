@@ -3995,7 +3995,18 @@ userNotifyBot.on("callback_query", async (query) => {
 
         if (data === "refresh_cpalead_tasks") {
             await userNotifyBot.answerCallbackQuery(query.id, { text: "🔄 নতুন টাস্ক লোড হচ্ছে..." }).catch(() => {});
-            return sendCpaLeadTasks(chatId, userId, true);
+            return sendCpaLeadTasks(chatId, userId, true, query.message.message_id);
+        }
+
+        if (data === "cpa_back_list") {
+            await userNotifyBot.answerCallbackQuery(query.id).catch(() => {});
+            return sendCpaLeadTasks(chatId, userId, true, query.message.message_id);
+        }
+
+        if (data.startsWith("cpa_offer:")) {
+            const offerId = data.replace("cpa_offer:", "").trim();
+            await userNotifyBot.answerCallbackQuery(query.id).catch(() => {});
+            return sendCpaLeadOfferDetail(chatId, userId, offerId, query.message.message_id);
         }
 
         // ---------------- ADMIN INTERACTIVE CONTROL PANEL CALLBACKS ----------------
@@ -5876,103 +5887,110 @@ startMasterWorker().catch(console.error);
 // ---------------- CPAlead LIVE TASKS & BANGLA VOICE GUIDE ----------------
 const CPALEAD_PUB_ID = (process.env.CPALEAD_PUB_ID || "3375315").trim();
 const CPALEAD_API_KEY = (process.env.CPALEAD_API_KEY || "d477bd51fe0041bb88573fbe03abc745").trim();
+const cpaOfferCache = new Map(); // offerId -> { offer, cachedAt }
 
-async function sendCpaLeadTasks(chatId, userId, isRefresh = false) {
+function calcCpaLeadCoins(usdAmount) {
+    const usd = Math.max(0, Number(usdAmount || 0));
+    if (usd <= 0) return 0.5;
+    if (usd < 0.50) {
+        return Math.max(0.5, Number((usd * 10).toFixed(1)));
+    }
+    return Number((8 + (usd - 0.50) * 10).toFixed(1));
+}
+
+function formatCoinsLabel(coins) {
+    const n = Number(coins || 0);
+    return Number.isInteger(n) ? String(n) : n.toFixed(1);
+}
+
+async function fetchCpaLeadOffers() {
+    const apiUrl = `https://www.cpalead.com/api/offers?id=${encodeURIComponent(CPALEAD_PUB_ID)}&key=${encodeURIComponent(CPALEAD_API_KEY)}&country=BD`;
+    const res = await fetch(apiUrl, {
+        headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/json" }
+    });
+    const data = await res.json().catch(() => null);
+    let offers = (data && Array.isArray(data.offers)) ? data.offers : [];
+
+    if (offers.length === 0) {
+        const fallbackUrl = `https://www.cpalead.com/api/offers?id=${encodeURIComponent(CPALEAD_PUB_ID)}&key=${encodeURIComponent(CPALEAD_API_KEY)}`;
+        const fRes = await fetch(fallbackUrl, { headers: { "Accept": "application/json" } });
+        const fData = await fRes.json().catch(() => null);
+        if (fData && Array.isArray(fData.offers)) offers = fData.offers;
+    }
+
+    const now = Date.now();
+    for (const o of offers) {
+        if (o && o.id !== undefined) {
+            cpaOfferCache.set(String(o.id), { offer: o, cachedAt: now });
+        }
+    }
+    return offers;
+}
+
+async function sendCpaLeadTasks(chatId, userId, isRefresh = false, editMessageId = null) {
     try {
         const isJoined = await enforceChannelMembership(chatId, userId);
         if (!isJoined) return;
 
-        // ১) টাস্ক গাইড ভয়েস নোট পাঠানো (প্রতিবার Task বাটনে চাপ দিলে যাবে, Refresh ছাড়া)
-        if (!isRefresh) {
+        // ১) টাস্ক গাইড ভয়েস নোট পাঠানো (প্রতিবার Task বাটনে চাপ দিলে যাবে)
+        if (!isRefresh && !editMessageId) {
             const voicePath = path.join(__dirname, "task_guide.ogg");
             if (fs.existsSync(voicePath)) {
                 await userNotifyBot.sendVoice(chatId, fs.createReadStream(voicePath), {
                     caption:
                         `🎙️ <b>টাস্ক করার আগে ভয়েস গাইডটি মন দিয়ে শুনুন!</b>\n` +
-                        `⚠️ <i>একই ফোন/আইপি দিয়ে মাল্টিপল একাউন্ট বা VPN ব্যবহার করলে কয়েন অ্যাড হবে না।</i>`,
+                        `⚠️ <i>১টি মোবাইল/আইপি থেকে প্রতিটি অফার ১ বারই অ্যাপ্রুভ হবে। VPN বা মাল্টিপল একাউন্ট ব্যবহার করবেন না।</i>`,
                     parse_mode: "HTML"
                 }).catch((e) => console.warn("[TASK VOICE WARN]:", e.message));
             }
         }
 
-        // ২) CPAlead থেকে লাইভ বাংলাদেশি (BD) অফার ফেচ করা
-        const apiUrl = `https://www.cpalead.com/api/offers?id=${encodeURIComponent(CPALEAD_PUB_ID)}&key=${encodeURIComponent(CPALEAD_API_KEY)}&country=BD`;
-        const res = await fetch(apiUrl, {
-            headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/json" }
-        });
-        const data = await res.json().catch(() => null);
-        let offers = (data && Array.isArray(data.offers)) ? data.offers : [];
+        // ২) CPAlead থেকে লাইভ অফার ফেচ করা
+        const offers = await fetchCpaLeadOffers();
 
         if (offers.length === 0) {
-            const fallbackUrl = `https://www.cpalead.com/api/offers?id=${encodeURIComponent(CPALEAD_PUB_ID)}&key=${encodeURIComponent(CPALEAD_API_KEY)}`;
-            const fRes = await fetch(fallbackUrl, { headers: { "Accept": "application/json" } });
-            const fData = await fRes.json().catch(() => null);
-            if (fData && Array.isArray(fData.offers)) offers = fData.offers;
-        }
-
-        if (offers.length === 0) {
-            return userNotifyBot.sendMessage(chatId,
-                `📭 <b>এই মুহূর্তে কোনো নতুন টাস্ক নেই!</b>\n\nকিছুক্ষণ পর আবার <b>🎯 Tasks</b> বাটনে চাপ দিয়ে চেক করুন।`,
-                {
-                    parse_mode: "HTML",
-                    reply_markup: { inline_keyboard: [[{ text: "🔄 Refresh Tasks", callback_data: "refresh_cpalead_tasks" }]] }
-                }
-            );
-        }
-
-        const topOffers = offers.slice(0, 8);
-        const subid = `tg_${userId}`;
-        const paidRegex = /(deposit|purchase|buy|pay|card|invest|subscribe|trial|tk|bdt|৳|recharge|top\s*up)/i;
-
-        let msgText =
-            `🎯 <b>AVAILABLE EARNING TASKS (BD LIVE)</b>\n` +
-            `━━━━━━━━━━━━━━━━━━━━━━\n` +
-            `⚠️ <b>জরুরি নিয়মাবলি:</b>\n` +
-            `• এক মোবাইল ও এক ইন্টারনেটে একটি টাস্ক <b>১ বারই</b> কাউন্ট হবে।\n` +
-            `• <b>VPN / AdBlocker / Multi-Account</b> ব্যবহার করলে ডলার/কয়েন পাবেন না।\n` +
-            `• যেসব টাস্কে <b>২০–৩০ টাকা ডিপোজিট/পেমেন্ট</b> করতে বলে, সেগুলো কখনোই মাল্টি-একাউন্ট দিয়ে করবেন না।\n` +
-            `• টাস্ক শেষ হওয়ার ১–২ মিনিটের মধ্যে অটো কয়েন ব্যালেন্সে যোগ হবে।\n` +
-            `━━━━━━━━━━━━━━━━━━━━━━\n\n`;
-
-        const inlineButtons = [];
-        topOffers.forEach((offer, idx) => {
-            const title = String(offer.title || "Special Task").trim();
-            const amountUsd = Number(offer.amount || 0);
-            const coins = amountUsd > 0 ? Math.max(1, Math.round(amountUsd * 100)) : 5;
-            const rawInstr = String(offer.conversion || offer.description || "অ্যাপটি ডাউনলোড করে ওপেন করুন এবং নির্দেশনা অনুযায়ী কাজ শেষ করুন।").replace(/\s+/g, " ").trim();
-            const instr = rawInstr.length > 180 ? rawInstr.slice(0, 177) + "..." : rawInstr;
-            const devRaw = String(offer.device || "all_devices").toLowerCase();
-            const devLabel = devRaw.includes("android") ? "Android" : (devRaw.includes("ios") || devRaw.includes("iphone")) ? "iOS" : "Mobile / PC";
-            const isPaidTask = paidRegex.test(`${title} ${offer.conversion || ""} ${offer.description || ""}`);
-
-            const baseLink = String(offer.link || "").trim();
-            const trackedLink = baseLink
-                ? `${baseLink}${baseLink.includes("?") ? "&" : "?"}subid=${encodeURIComponent(subid)}`
-                : "";
-
-            msgText +=
-                `<b>${idx + 1}. ${safeTgHtml(title)}</b>\n` +
-                `🪙 রিওয়ার্ড: <b>+${coins} Coins</b> ($${amountUsd.toFixed(2)}) | 📱 ${devLabel}\n` +
-                `📋 <b>কীভাবে করবেন:</b> ${safeTgHtml(instr)}\n` +
-                (isPaidTask ? `💳 <b>সতর্কতা:</b> <i>এই টাস্কে পেমেন্ট/ডিপোজিট লাগতে পারে — নিজ দায়িত্বে এবং শুধু ১টি মেইন একাউন্টে করুন!</i>\n` : "") +
-                `\n`;
-
-            if (trackedLink) {
-                const shortTitle = title.length > 26 ? title.slice(0, 23) + "..." : title;
-                inlineButtons.push([{ text: `🎯 #${idx + 1} ${shortTitle} (+${coins} 🪙)`, url: trackedLink }]);
+            const emptyText = `📭 <b>এই মুহূর্তে কোনো নতুন টাস্ক নেই!</b>\n\nকিছুক্ষণ পর আবার <b>🎯 Tasks</b> বাটনে চাপ দিয়ে চেক করুন।`;
+            const emptyMarkup = { inline_keyboard: [[{ text: "🔄 Refresh Tasks", callback_data: "refresh_cpalead_tasks" }]] };
+            if (editMessageId) {
+                return userNotifyBot.editMessageText(emptyText, { chat_id: chatId, message_id: editMessageId, parse_mode: "HTML", reply_markup: emptyMarkup }).catch(() => {});
             }
+            return userNotifyBot.sendMessage(chatId, emptyText, { parse_mode: "HTML", reply_markup: emptyMarkup });
+        }
+
+        const topOffers = offers.slice(0, 10);
+        const msgText =
+            `🎯 <b>AVAILABLE TASKS (BD LIVE)</b>\n` +
+            `━━━━━━━━━━━━━━━━━━━━━━\n` +
+            `নিচের যেকোনো একটি টাস্কে ক্লিক করলে সেটি কীভাবে পূরণ করবেন তার সম্পূর্ণ নিয়ম ও লিংক দেখতে পাবেন:\n\n` +
+            `⚠️ <i>মনে রাখবেন: কোনো অফার ১ বারের বেশি অ্যাপ্রুভ হবে না এবং VPN ব্যবহার করলে কয়েন পাবেন না।</i>`;
+
+        const inlineButtons = topOffers.map((offer, idx) => {
+            const title = String(offer.title || "Special Task").trim();
+            const coins = calcCpaLeadCoins(offer.amount);
+            const coinsLabel = formatCoinsLabel(coins);
+            const shortTitle = title.length > 28 ? title.slice(0, 25) + "..." : title;
+            return [{
+                text: `${idx + 1}. ${shortTitle} — +${coinsLabel} 🪙`,
+                callback_data: `cpa_offer:${offer.id}`
+            }];
         });
 
         inlineButtons.push([{ text: "🔄 Refresh Tasks", callback_data: "refresh_cpalead_tasks" }]);
 
-        // Telegram message limit is 4096 chars
-        if (msgText.length > 3950) {
-            msgText = msgText.slice(0, 3940) + "\n...";
+        if (editMessageId) {
+            return userNotifyBot.editMessageText(msgText, {
+                chat_id: chatId,
+                message_id: editMessageId,
+                parse_mode: "HTML",
+                reply_markup: { inline_keyboard: inlineButtons }
+            }).catch(() => userNotifyBot.sendMessage(chatId, msgText, {
+                parse_mode: "HTML",
+                reply_markup: { inline_keyboard: inlineButtons }
+            }));
         }
 
         return userNotifyBot.sendMessage(chatId, msgText, {
             parse_mode: "HTML",
-            disable_web_page_preview: true,
             reply_markup: { inline_keyboard: inlineButtons }
         });
     } catch (err) {
@@ -5984,5 +6002,94 @@ async function sendCpaLeadTasks(chatId, userId, isRefresh = false) {
                 reply_markup: { inline_keyboard: [[{ text: "🔄 আবার চেষ্টা করুন", callback_data: "refresh_cpalead_tasks" }]] }
             }
         ).catch(() => {});
+    }
+}
+
+async function sendCpaLeadOfferDetail(chatId, userId, offerId, editMessageId = null) {
+    try {
+        let cached = cpaOfferCache.get(String(offerId));
+        let offer = (cached && (Date.now() - cached.cachedAt < 20 * 60 * 1000)) ? cached.offer : null;
+        if (!offer) {
+            const offers = await fetchCpaLeadOffers();
+            offer = offers.find((o) => String(o.id) === String(offerId)) || null;
+        }
+
+        if (!offer) {
+            return userNotifyBot.sendMessage(chatId,
+                `⚠️ এই টাস্কটি এখন আর পাওয়া যাচ্ছে না। নতুন টাস্ক দেখতে নিচে Refresh চাপুন।`,
+                {
+                    parse_mode: "HTML",
+                    reply_markup: { inline_keyboard: [[{ text: "⬅️ Back to Tasks", callback_data: "cpa_back_list" }]] }
+                }
+            );
+        }
+
+        const title = String(offer.title || "Special Task").trim();
+        const coins = calcCpaLeadCoins(offer.amount);
+        const coinsLabel = formatCoinsLabel(coins);
+        const conv = String(offer.conversion || "").replace(/\s+/g, " ").trim();
+        const desc = String(offer.description || "").replace(/\s+/g, " ").trim();
+        const devRaw = String(offer.device || "all_devices").toLowerCase();
+        const devLabel = devRaw.includes("android") ? "Android" : (devRaw.includes("ios") || devRaw.includes("iphone")) ? "iOS" : "Mobile / PC";
+
+        const paidRegex = /(deposit|purchase|buy|pay|card|invest|subscribe|trial|tk|bdt|৳|recharge|top\s*up)/i;
+        const isPaidTask = paidRegex.test(`${title} ${conv} ${desc}`);
+
+        const subid = `tg_${userId}`;
+        const baseLink = String(offer.link || "").trim();
+        const trackedLink = baseLink
+            ? `${baseLink}${baseLink.includes("?") ? "&" : "?"}subid=${encodeURIComponent(subid)}`
+            : "";
+
+        let detailText =
+            `🎯 <b>${safeTgHtml(title)}</b>\n` +
+            `━━━━━━━━━━━━━━━━━━━━━━\n` +
+            `🪙 <b>রিওয়ার্ড:</b> +${coinsLabel} Coins\n` +
+            `📱 <b>ডিভাইস:</b> ${devLabel}\n\n` +
+            `📋 <b>কীভাবে পূরণ করবেন:</b>\n` +
+            `👉 ${safeTgHtml(conv || desc || "লিংকে গিয়ে অ্যাপটি ডাউনলোড/ওপেন করে নির্দেশনা অনুযায়ী কাজ সম্পন্ন করুন।")}\n`;
+
+        if (desc && conv && desc.toLowerCase() !== conv.toLowerCase()) {
+            detailText += `\n📝 <b>বিস্তারিত:</b> ${safeTgHtml(desc.length > 350 ? desc.slice(0, 347) + "..." : desc)}\n`;
+        }
+
+        if (isPaidTask) {
+            detailText += `\n💳 <b>গুরুত্বপূর্ণ সতর্কতা (টাকার অফার):</b>\n<i>এই টাস্কে টাকা পেমেন্ট বা ডিপোজিট লাগতে পারে। এটি কখনোই একাধিক আইডি বা একাউন্ট দিয়ে করবেন না — করলে অ্যাপ্রুভ নাও হতে পারে এবং আপনার টাকা মার যাবে।</i>\n`;
+        }
+
+        detailText +=
+            `\n⚠️ <b>নিয়ম:</b>\n` +
+            `• এক মোবাইল ও এক ইন্টারনেটে ১ বারই অ্যাপ্রুভ হবে।\n` +
+            `• কোনো অবস্থাতেই VPN ব্যবহার করবেন না।\n` +
+            `• কাজ শেষ হলে ১–২ মিনিটের মধ্যে অটো কয়েন যোগ হবে।`;
+
+        const keyboard = [];
+        if (trackedLink) {
+            keyboard.push([{ text: `🚀 Start Task (+${coinsLabel} 🪙)`, url: trackedLink }]);
+        }
+        keyboard.push([{ text: "⬅️ Back to Tasks", callback_data: "cpa_back_list" }]);
+
+        if (editMessageId) {
+            return userNotifyBot.editMessageText(detailText, {
+                chat_id: chatId,
+                message_id: editMessageId,
+                parse_mode: "HTML",
+                disable_web_page_preview: true,
+                reply_markup: { inline_keyboard: keyboard }
+            }).catch(() => userNotifyBot.sendMessage(chatId, detailText, {
+                parse_mode: "HTML",
+                disable_web_page_preview: true,
+                reply_markup: { inline_keyboard: keyboard }
+            }));
+        }
+
+        return userNotifyBot.sendMessage(chatId, detailText, {
+            parse_mode: "HTML",
+            disable_web_page_preview: true,
+            reply_markup: { inline_keyboard: keyboard }
+        });
+    } catch (err) {
+        console.warn("[CPALEAD DETAIL ERR]:", err.message);
+        return userNotifyBot.sendMessage(chatId, `❌ টাস্কের বিস্তারিত লোড করা যায়নি: ${safeTgHtml(err.message)}`, { parse_mode: "HTML" }).catch(() => {});
     }
 }

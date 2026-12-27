@@ -5719,8 +5719,12 @@ export default {
           return json({ ok: true, duplicate: true, lead_id: leadId });
         }
 
-        // Convert USD payout to Coins ($1 = 100 Coins, minimum 1 Coin if payout > 0)
-        const coins = payout > 0 ? Math.max(1, Math.round(payout * 100)) : 0;
+        // Convert USD payout to Coins ($0.10 -> 1, $0.12 -> 1.2, $0.50 -> 8, $0.55 -> 8.5)
+        const coins = payout <= 0
+          ? 0
+          : (payout < 0.50
+              ? Math.max(0.5, Number((payout * 10).toFixed(1)))
+              : Number((8 + (payout - 0.50) * 10).toFixed(1)));
 
         let wallet = null;
         let tgChatId = "";
