@@ -778,6 +778,22 @@ async function ensureTables(db) {
   `).run();
 
   try { await db.prepare(`ALTER TABLE user_wallets ADD COLUMN banned INTEGER DEFAULT 0;`).run(); } catch (e) { }
+
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS cpalead_leads (
+      lead_id TEXT PRIMARY KEY,
+      campaign_id TEXT DEFAULT '',
+      campaign_name TEXT DEFAULT '',
+      subid TEXT DEFAULT '',
+      uid TEXT DEFAULT '',
+      payout REAL DEFAULT 0,
+      coins REAL DEFAULT 0,
+      ip TEXT DEFAULT '',
+      status TEXT DEFAULT 'credited',
+      createdAt INTEGER
+    )
+  `).run();
+  try { await db.prepare(`CREATE INDEX IF NOT EXISTS idx_cpalead_subid ON cpalead_leads(subid, createdAt DESC);`).run(); } catch (e) { }
   try { await db.prepare(`ALTER TABLE user_wallets ADD COLUMN banReason TEXT DEFAULT '';`).run(); } catch (e) { }
   try { await db.prepare(`ALTER TABLE user_wallets ADD COLUMN createdAt INTEGER;`).run(); } catch (e) { }
   try { await db.prepare(`ALTER TABLE user_wallets ADD COLUMN monthlyPoints REAL DEFAULT 0;`).run(); } catch (e) { }
@@ -943,10 +959,12 @@ async function ensureTables(db) {
       country TEXT DEFAULT 'US',
       expiresAt INTEGER DEFAULT 0,
       unlockedAt INTEGER DEFAULT 0,
+      resetCount INTEGER DEFAULT 0,
       createdAt INTEGER DEFAULT 0,
       updatedAt INTEGER DEFAULT 0
     )
   `).run().catch(() => { });
+  await db.prepare(`ALTER TABLE cloud_slots ADD COLUMN resetCount INTEGER DEFAULT 0;`).run().catch(() => { });
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_cloud_slots_uid ON cloud_slots(uid);`).run().catch(() => { });
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_cloud_slots_code ON cloud_slots(code);`).run().catch(() => { });
 
@@ -5418,6 +5436,74 @@ export default {
         });
       }
 
+      // User: Reset a Slot (1st reset free, subsequent resets cost 1 Coin; keeps remaining 30d expiry intact)
+      if (path === "/api/cloud/slots/user-reset" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const uid = String(body.uid || "").trim();
+        const slotId = String(body.slotId || "").trim();
+        if (!uid || !slotId) return json({ ok: false, error: "Missing uid or slotId" }, 400);
+
+        const slot = await env.DB.prepare(`SELECT * FROM cloud_slots WHERE id = ? AND uid = ? LIMIT 1`).bind(slotId, uid).first().catch(() => null);
+        if (!slot) return json({ ok: false, error: "Slot not found" }, 404);
+
+        const now = Date.now();
+        const isFree = Number(slot.isFreeForever || 0) === 1;
+        const expired = !isFree && (slot.status === "locked" || (Number(slot.expiresAt || 0) > 0 && now > Number(slot.expiresAt)));
+        if (expired) {
+          return json({ ok: false, error: "Slot মেয়াদ শেষ! আগে স্লটটি আনলক করুন।" }, 400);
+        }
+
+        const resetCnt = Number(slot.resetCount || 0);
+        const fee = resetCnt === 0 ? 0 : 1;
+        if (fee > 0) {
+          const upd = await env.DB.prepare(`
+            UPDATE user_wallets
+            SET balance = ROUND(balance - ?, 2),
+                realBalance = ROUND(balance - ?, 2),
+                bonusBalance = 0,
+                updatedAt = ?
+            WHERE uid = ? AND ROUND(balance, 2) >= ?
+          `).bind(fee, fee, now, uid, fee).run();
+          if (!upd || !upd.meta || upd.meta.changes === 0) {
+            return json({ ok: false, insufficient: true, error: "রিসেট করতে ১ কয়েন প্রয়োজন!" }, 400);
+          }
+          const txId = `TX-RESET-${now}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+          const afterW = await env.DB.prepare(`SELECT balance FROM user_wallets WHERE uid = ?`).bind(uid).first().catch(() => null);
+          const afterBal = roundCoin(afterW ? afterW.balance : 0);
+          const beforeBal = roundCoin(afterBal + fee);
+          await env.DB.prepare(`
+            INSERT INTO transactions (id, uid, kind, title, game, info, amount, status, previousBalance, balance_before, balance_after, createdAt)
+            VALUES (?, ?, 'DEBIT', ?, 'PP Cloud', ?, ?, 'completed', ?, ?, ?, ?)
+          `).bind(txId, uid, `Cloud Slot #${slot.slotIndex} Reset`, slot.code || slot.email || slotId, -Math.abs(fee), beforeBal, beforeBal, afterBal, now).run().catch(() => {});
+        }
+
+        if (slot.code) {
+          await env.DB.prepare(`DELETE FROM pp_sync_vault WHERE code = ?`).bind(slot.code).run().catch(() => {});
+          await env.DB.prepare(`DELETE FROM g_tokens WHERE code = ?`).bind(slot.code).run().catch(() => {});
+        }
+        if (slot.email && slot.uid) {
+          await env.DB.prepare(`DELETE FROM pp_sync_vault WHERE LOWER(email) = ? AND uid = ?`).bind(slot.email.toLowerCase(), slot.uid).run().catch(() => {});
+          await env.DB.prepare(`DELETE FROM g_tokens WHERE LOWER(email) = ? AND uid = ?`).bind(slot.email.toLowerCase(), slot.uid).run().catch(() => {});
+        }
+
+        await env.DB.prepare(`
+          UPDATE cloud_slots
+          SET email = '', code = '', country = 'US', status = 'empty', resetCount = COALESCE(resetCount, 0) + 1, updatedAt = ?
+          WHERE id = ? AND uid = ?
+        `).bind(now, slotId, uid).run();
+
+        return json({
+          ok: true,
+          slotId,
+          status: "empty",
+          resetCount: resetCnt + 1,
+          deducted: fee,
+          message: fee === 0
+            ? `Slot #${slot.slotIndex} ফ্রি রিসেট সম্পন্ন! এখন নতুন Gmail যুক্ত করতে পারবেন।`
+            : `Slot #${slot.slotIndex} ১ কয়েনে রিসেট সম্পন্ন!`
+        });
+      }
+
       // Admin: List all Cloud Slot Users + their Slots (supports search by UID/Email/Name/QID)
       if (path === "/api/admin/cloud/slots/users" && request.method === "GET") {
         const now = Date.now();
@@ -5594,6 +5680,111 @@ export default {
           body: JSON.stringify(payload),
         }).then((r) => r.json()).catch((e) => ({ ok: false, error: e.message }));
         return json({ ok: Boolean(tgRes && tgRes.ok), result: tgRes });
+      }
+
+      // CPAlead S2S Postback Webhook (Auto-credit Coins + Duplicate Lead Guard + TG Notify)
+      if (path === "/api/cpalead/postback") {
+        let params = Object.fromEntries(url.searchParams.entries());
+        if (request.method === "POST") {
+          const ct = request.headers.get("content-type") || "";
+          if (ct.includes("application/json")) {
+            const b = await request.json().catch(() => ({}));
+            params = { ...params, ...b };
+          } else if (ct.includes("application/x-www-form-urlencoded")) {
+            const txt = await request.text().catch(() => "");
+            const fp = Object.fromEntries(new URLSearchParams(txt).entries());
+            params = { ...params, ...fp };
+          }
+        }
+
+        const leadId = String(params.lead_id || params.lead || params.conversion_id || params.tid || "").trim();
+        const campaignId = String(params.campaign_id || params.offer_id || "").trim();
+        const campaignName = String(params.campaign_name || params.offer_name || params.title || "CPAlead Task").trim();
+        const subid = String(params.subid || params.subid1 || params.aff_sub || params.uid || "").trim();
+        const payout = Math.max(0, Number(params.payout || params.amount || params.virtual_currency || 0) || 0);
+        const leadStatus = String(params.status || "1").trim().toLowerCase();
+        const ip = String(params.ip || params.user_ip || request.headers.get("cf-connecting-ip") || "").trim();
+        const now = Date.now();
+
+        if (!leadId || !subid) {
+          return json({ ok: false, error: "Missing lead_id or subid" }, 400);
+        }
+
+        if (leadStatus === "2" || leadStatus === "reversed" || leadStatus === "rejected" || leadStatus === "chargeback") {
+          return json({ ok: true, ignored: true, reason: "Lead reversed/rejected" });
+        }
+
+        const existingLead = await env.DB.prepare(`SELECT lead_id FROM cpalead_leads WHERE lead_id = ? LIMIT 1`).bind(leadId).first().catch(() => null);
+        if (existingLead) {
+          return json({ ok: true, duplicate: true, lead_id: leadId });
+        }
+
+        // Convert USD payout to Coins ($1 = 100 Coins, minimum 1 Coin if payout > 0)
+        const coins = payout > 0 ? Math.max(1, Math.round(payout * 100)) : 0;
+
+        let wallet = null;
+        let tgChatId = "";
+        if (subid.startsWith("tg_")) {
+          tgChatId = subid.slice(3).trim();
+          wallet = await env.DB.prepare(`SELECT * FROM user_wallets WHERE tgChatId = ? LIMIT 1`).bind(tgChatId).first().catch(() => null);
+        } else {
+          wallet = await env.DB.prepare(`SELECT * FROM user_wallets WHERE uid = ? OR tgChatId = ? LIMIT 1`).bind(subid, subid).first().catch(() => null);
+          if (wallet && wallet.tgChatId) tgChatId = String(wallet.tgChatId);
+        }
+
+        if (!wallet || Number(wallet.banned || 0) === 1) {
+          await env.DB.prepare(`
+            INSERT INTO cpalead_leads (lead_id, campaign_id, campaign_name, subid, uid, payout, coins, ip, status, createdAt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `).bind(leadId, campaignId, campaignName, subid, wallet ? wallet.uid : "", payout, coins, ip, wallet ? "banned" : "unlinked", now).run().catch(() => {});
+
+          if (tgChatId && !wallet) {
+            await fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                chat_id: tgChatId,
+                parse_mode: "HTML",
+                text: `🎉 <b>টাস্ক সম্পন্ন হয়েছে!</b>\n\n📌 টাস্ক: <b>${campaignName}</b>\n🪙 রিওয়ার্ড: <b>+${coins} Coins</b>\n\n⚠️ আপনার ওয়েব অ্যাকাউন্ট এখনও টেলিগ্রামের সাথে কানেক্ট করা নেই! কয়েন নিতে এখনই <code>/connect আপনার_জিমেইল</code> দিয়ে কানেক্ট করুন।`
+              })
+            }).catch(() => {});
+          }
+          return json({ ok: true, credited: 0, status: wallet ? "banned" : "unlinked" });
+        }
+
+        const prevBal = Number(wallet.balance || 0);
+        const newBal = Number((prevBal + coins).toFixed(2));
+        const txId = `CPA_${leadId}_${now}`;
+
+        await env.DB.prepare(`
+          INSERT INTO cpalead_leads (lead_id, campaign_id, campaign_name, subid, uid, payout, coins, ip, status, createdAt)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'credited', ?)
+        `).bind(leadId, campaignId, campaignName, subid, wallet.uid, payout, coins, ip, now).run();
+
+        if (coins > 0) {
+          await env.DB.prepare(`UPDATE user_wallets SET balance = ?, realBalance = COALESCE(realBalance, 0) + ?, updatedAt = ? WHERE uid = ?`)
+            .bind(newBal, coins, now, wallet.uid).run();
+
+          await env.DB.prepare(`
+            INSERT INTO transactions (id, uid, kind, title, game, info, amount, status, previousBalance, balance_before, balance_after, createdAt)
+            VALUES (?, ?, 'TASK', ?, 'CPAlead', ?, ?, 'Completed', ?, ?, ?, ?)
+          `).bind(txId, wallet.uid, `Task: ${campaignName}`, `Lead: ${leadId} ($${payout.toFixed(2)})`, coins, prevBal, prevBal, newBal, now).run().catch(() => {});
+        }
+
+        const notifyChat = tgChatId || String(wallet.tgChatId || "");
+        if (notifyChat) {
+          await fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chat_id: notifyChat,
+              parse_mode: "HTML",
+              text: `✅ <b>টাস্ক রিওয়ার্ড অ্যাড হয়েছে!</b>\n━━━━━━━━━━━━━━━━━━━━━━\n🎯 <b>টাস্ক:</b> ${campaignName}\n🪙 <b>অ্যাড হয়েছে:</b> +${coins} Coins\n💰 <b>নতুন ব্যালেন্স:</b> ${newBal} Coins\n\n⚡ ধন্যবাদ! আরও টাস্ক করতে মেনু থেকে <b>🎯 Tasks</b> চাপুন।`
+            })
+          }).catch(() => {});
+        }
+
+        return json({ ok: true, lead_id: leadId, uid: wallet.uid, coins, balance: newBal });
       }
 
       // 9. ৩০ দিনের পুরনো রেকর্ড ক্লিনআপ ম্যানুয়াল ট্রিগার

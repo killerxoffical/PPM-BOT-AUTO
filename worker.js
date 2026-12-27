@@ -18,6 +18,8 @@ function isBotAdmin(userId) {
     return idStr === "7504616242" || (envAdmin && idStr === envAdmin) || (cfgAdmin && idStr === cfgAdmin);
 }
 require("dotenv").config();
+const fs = require("fs");
+const path = require("path");
 const express = require("express");
 const cors = require("cors");
 const admin = require("firebase-admin");
@@ -1689,10 +1691,11 @@ function getMainMenuReplyKeyboard(isVerified = false, isAdminUser = false) {
     if (isAdminUser) {
         return {
             keyboard: [
-                [{ text: "🚀 Auto Quest (3s)" }, { text: "👤 Profile" }],
-                [{ text: "👥 Referral" }, { text: "🏆 Leaderboard" }],
-                [{ text: "🔒 Claim TrxID" }, { text: "⚡ Admin Controls" }],
-                [{ text: isVerified ? "🔗 Connect Web" : "🔐 Verify Account" }, { text: "💬 Support" }]
+                [{ text: "🚀 Auto Quest (3s)" }, { text: "🎯 Tasks" }],
+                [{ text: "👤 Profile" }, { text: "👥 Referral" }],
+                [{ text: "🏆 Leaderboard" }, { text: "🔒 Claim TrxID" }],
+                [{ text: isVerified ? "🔗 Connect Web" : "🔐 Verify Account" }, { text: "⚡ Admin Controls" }],
+                [{ text: "💬 Support" }]
             ],
             resize_keyboard: true,
             is_persistent: true
@@ -1701,9 +1704,10 @@ function getMainMenuReplyKeyboard(isVerified = false, isAdminUser = false) {
 
     return {
         keyboard: [
-            [{ text: "🚀 Auto Quest (3s)" }, { text: "👤 Profile" }],
-            [{ text: "👥 Referral" }, { text: "🏆 Leaderboard" }],
-            [{ text: isVerified ? "🔗 Connect Web" : "🔐 Verify Account" }, { text: "💬 Support" }]
+            [{ text: "🚀 Auto Quest (3s)" }, { text: "🎯 Tasks" }],
+            [{ text: "👤 Profile" }, { text: "👥 Referral" }],
+            [{ text: "🏆 Leaderboard" }, { text: isVerified ? "🔗 Connect Web" : "🔐 Verify Account" }],
+            [{ text: "💬 Support" }]
         ],
         resize_keyboard: true,
         is_persistent: true
@@ -2037,7 +2041,7 @@ userNotifyBot.on("message", async (msg) => {
         // Admin Interactive TrxID Claim Flow (Just send TrxID or paste SMS!)
         if (isFromAdmin && pendingAdminClaimTrx.has(fromId) && !text.startsWith("/") && !msg.contact) {
             const askedAt = pendingAdminClaimTrx.get(fromId);
-            const menuBtns = ["🚀 Auto Quest (3s)", "🔗 Connect Web", "🌐 Visit Website", "👤 Profile", "👥 Referral", "🏆 Leaderboard", "⚡ Admin Controls", "🔒 Claim TrxID", "🔐 Verify Account", "💬 Support"];
+            const menuBtns = ["🚀 Auto Quest (3s)", "🎯 Tasks", "🔗 Connect Web", "🌐 Visit Website", "👤 Profile", "👥 Referral", "🏆 Leaderboard", "⚡ Admin Controls", "🔒 Claim TrxID", "🔐 Verify Account", "💬 Support"];
             if (Date.now() - askedAt < 5 * 60 * 1000 && text && !menuBtns.includes(text)) {
                 pendingAdminClaimTrx.delete(fromId);
                 return executeAdminClaimTrx(chatId, msg.from, text);
@@ -2048,7 +2052,7 @@ userNotifyBot.on("message", async (msg) => {
         // Web Connect Interactive Flow (UID/Email text reply)
         if (pendingWebConnect.has(fromId) && !text.startsWith("/") && !msg.contact) {
             const askedAt = pendingWebConnect.get(fromId);
-            if (Date.now() - askedAt < 5 * 60 * 1000 && text && !["🚀 Auto Quest (3s)", "🔗 Connect Web", "🌐 Visit Website", "👤 Profile", "👥 Referral", "🏆 Leaderboard", "⚡ Admin Controls", "🔒 Claim TrxID", "🔐 Verify Account", "💬 Support"].includes(text)) {
+            if (Date.now() - askedAt < 5 * 60 * 1000 && text && !["🚀 Auto Quest (3s)", "🎯 Tasks", "🔗 Connect Web", "🌐 Visit Website", "👤 Profile", "👥 Referral", "🏆 Leaderboard", "⚡ Admin Controls", "🔒 Claim TrxID", "🔐 Verify Account", "💬 Support"].includes(text)) {
                 pendingWebConnect.delete(fromId);
                 return linkTelegramToWebAccount(chatId, fromId, text, msg.from);
             }
@@ -2056,6 +2060,9 @@ userNotifyBot.on("message", async (msg) => {
         }
 
         // স্থায়ী মেনু বাটন হ্যান্ডলার
+        if (text === "🎯 Tasks" || text === "/tasks") {
+            return sendCpaLeadTasks(chatId, fromId);
+        }
         if (text === "🚀 Auto Quest (3s)" || text === "🌐 Visit Website") {
             return userNotifyBot.sendMessage(chatId,
                 `⚡ <b>PP QUEST AUTO QUEST ENGINE</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
@@ -3366,7 +3373,7 @@ userNotifyBot.on("message", async (msg) => {
                 }
             }
         }
-        if (!isFromAdmin && !replyTo && text && !text.startsWith("/") && !["🚀 Auto Quest (3s)", "🌐 Visit Website", "🔗 Connect Web", "👤 Profile", "👥 Referral", "🏆 Leaderboard", "🔐 Verify Account", "💬 Support", "📱 Share Contact / ফোন নম্বর ভেরিফাই"].includes(text)) {
+        if (!isFromAdmin && !replyTo && text && !text.startsWith("/") && !["🚀 Auto Quest (3s)", "🎯 Tasks", "🌐 Visit Website", "🔗 Connect Web", "👤 Profile", "👥 Referral", "🏆 Leaderboard", "🔐 Verify Account", "💬 Support", "📱 Share Contact / ফোন নম্বর ভেরিফাই"].includes(text)) {
             return userNotifyBot.sendMessage(chatId,
                 `👋 <b>হ্যালো ${safeTgHtml(msg.from ? (msg.from.first_name || "বন্ধু") : "বন্ধু")}!</b>\n\n` +
                 `আপনার মেসেজটি আমরা পেয়েছি। এডমিন অনলাইনে আসলে উত্তর দেওয়া হবে। জরুরি প্রয়োজনে সরাসরি এডমিনকে মেসেজ দিন।\n\n` +
@@ -3985,6 +3992,11 @@ userNotifyBot.on("callback_query", async (query) => {
         const chatId = query.message.chat.id;
         const userId = query.from.id.toString();
         const data = query.data || "";
+
+        if (data === "refresh_cpalead_tasks") {
+            await userNotifyBot.answerCallbackQuery(query.id, { text: "🔄 নতুন টাস্ক লোড হচ্ছে..." }).catch(() => {});
+            return sendCpaLeadTasks(chatId, userId, true);
+        }
 
         // ---------------- ADMIN INTERACTIVE CONTROL PANEL CALLBACKS ----------------
         if (data === "adm_ask_claim_trx") {
@@ -5860,3 +5872,117 @@ async function startMasterWorker() {
 }
 
 startMasterWorker().catch(console.error);
+
+// ---------------- CPAlead LIVE TASKS & BANGLA VOICE GUIDE ----------------
+const CPALEAD_PUB_ID = (process.env.CPALEAD_PUB_ID || "3375315").trim();
+const CPALEAD_API_KEY = (process.env.CPALEAD_API_KEY || "d477bd51fe0041bb88573fbe03abc745").trim();
+
+async function sendCpaLeadTasks(chatId, userId, isRefresh = false) {
+    try {
+        const isJoined = await enforceChannelMembership(chatId, userId);
+        if (!isJoined) return;
+
+        // ১) টাস্ক গাইড ভয়েস নোট পাঠানো (প্রতিবার Task বাটনে চাপ দিলে যাবে, Refresh ছাড়া)
+        if (!isRefresh) {
+            const voicePath = path.join(__dirname, "task_guide.ogg");
+            if (fs.existsSync(voicePath)) {
+                await userNotifyBot.sendVoice(chatId, fs.createReadStream(voicePath), {
+                    caption:
+                        `🎙️ <b>টাস্ক করার আগে ভয়েস গাইডটি মন দিয়ে শুনুন!</b>\n` +
+                        `⚠️ <i>একই ফোন/আইপি দিয়ে মাল্টিপল একাউন্ট বা VPN ব্যবহার করলে কয়েন অ্যাড হবে না।</i>`,
+                    parse_mode: "HTML"
+                }).catch((e) => console.warn("[TASK VOICE WARN]:", e.message));
+            }
+        }
+
+        // ২) CPAlead থেকে লাইভ বাংলাদেশি (BD) অফার ফেচ করা
+        const apiUrl = `https://www.cpalead.com/api/offers?id=${encodeURIComponent(CPALEAD_PUB_ID)}&key=${encodeURIComponent(CPALEAD_API_KEY)}&country=BD`;
+        const res = await fetch(apiUrl, {
+            headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/json" }
+        });
+        const data = await res.json().catch(() => null);
+        let offers = (data && Array.isArray(data.offers)) ? data.offers : [];
+
+        if (offers.length === 0) {
+            const fallbackUrl = `https://www.cpalead.com/api/offers?id=${encodeURIComponent(CPALEAD_PUB_ID)}&key=${encodeURIComponent(CPALEAD_API_KEY)}`;
+            const fRes = await fetch(fallbackUrl, { headers: { "Accept": "application/json" } });
+            const fData = await fRes.json().catch(() => null);
+            if (fData && Array.isArray(fData.offers)) offers = fData.offers;
+        }
+
+        if (offers.length === 0) {
+            return userNotifyBot.sendMessage(chatId,
+                `📭 <b>এই মুহূর্তে কোনো নতুন টাস্ক নেই!</b>\n\nকিছুক্ষণ পর আবার <b>🎯 Tasks</b> বাটনে চাপ দিয়ে চেক করুন।`,
+                {
+                    parse_mode: "HTML",
+                    reply_markup: { inline_keyboard: [[{ text: "🔄 Refresh Tasks", callback_data: "refresh_cpalead_tasks" }]] }
+                }
+            );
+        }
+
+        const topOffers = offers.slice(0, 8);
+        const subid = `tg_${userId}`;
+        const paidRegex = /(deposit|purchase|buy|pay|card|invest|subscribe|trial|tk|bdt|৳|recharge|top\s*up)/i;
+
+        let msgText =
+            `🎯 <b>AVAILABLE EARNING TASKS (BD LIVE)</b>\n` +
+            `━━━━━━━━━━━━━━━━━━━━━━\n` +
+            `⚠️ <b>জরুরি নিয়মাবলি:</b>\n` +
+            `• এক মোবাইল ও এক ইন্টারনেটে একটি টাস্ক <b>১ বারই</b> কাউন্ট হবে।\n` +
+            `• <b>VPN / AdBlocker / Multi-Account</b> ব্যবহার করলে ডলার/কয়েন পাবেন না।\n` +
+            `• যেসব টাস্কে <b>২০–৩০ টাকা ডিপোজিট/পেমেন্ট</b> করতে বলে, সেগুলো কখনোই মাল্টি-একাউন্ট দিয়ে করবেন না।\n` +
+            `• টাস্ক শেষ হওয়ার ১–২ মিনিটের মধ্যে অটো কয়েন ব্যালেন্সে যোগ হবে।\n` +
+            `━━━━━━━━━━━━━━━━━━━━━━\n\n`;
+
+        const inlineButtons = [];
+        topOffers.forEach((offer, idx) => {
+            const title = String(offer.title || "Special Task").trim();
+            const amountUsd = Number(offer.amount || 0);
+            const coins = amountUsd > 0 ? Math.max(1, Math.round(amountUsd * 100)) : 5;
+            const rawInstr = String(offer.conversion || offer.description || "অ্যাপটি ডাউনলোড করে ওপেন করুন এবং নির্দেশনা অনুযায়ী কাজ শেষ করুন।").replace(/\s+/g, " ").trim();
+            const instr = rawInstr.length > 180 ? rawInstr.slice(0, 177) + "..." : rawInstr;
+            const devRaw = String(offer.device || "all_devices").toLowerCase();
+            const devLabel = devRaw.includes("android") ? "Android" : (devRaw.includes("ios") || devRaw.includes("iphone")) ? "iOS" : "Mobile / PC";
+            const isPaidTask = paidRegex.test(`${title} ${offer.conversion || ""} ${offer.description || ""}`);
+
+            const baseLink = String(offer.link || "").trim();
+            const trackedLink = baseLink
+                ? `${baseLink}${baseLink.includes("?") ? "&" : "?"}subid=${encodeURIComponent(subid)}`
+                : "";
+
+            msgText +=
+                `<b>${idx + 1}. ${safeTgHtml(title)}</b>\n` +
+                `🪙 রিওয়ার্ড: <b>+${coins} Coins</b> ($${amountUsd.toFixed(2)}) | 📱 ${devLabel}\n` +
+                `📋 <b>কীভাবে করবেন:</b> ${safeTgHtml(instr)}\n` +
+                (isPaidTask ? `💳 <b>সতর্কতা:</b> <i>এই টাস্কে পেমেন্ট/ডিপোজিট লাগতে পারে — নিজ দায়িত্বে এবং শুধু ১টি মেইন একাউন্টে করুন!</i>\n` : "") +
+                `\n`;
+
+            if (trackedLink) {
+                const shortTitle = title.length > 26 ? title.slice(0, 23) + "..." : title;
+                inlineButtons.push([{ text: `🎯 #${idx + 1} ${shortTitle} (+${coins} 🪙)`, url: trackedLink }]);
+            }
+        });
+
+        inlineButtons.push([{ text: "🔄 Refresh Tasks", callback_data: "refresh_cpalead_tasks" }]);
+
+        // Telegram message limit is 4096 chars
+        if (msgText.length > 3950) {
+            msgText = msgText.slice(0, 3940) + "\n...";
+        }
+
+        return userNotifyBot.sendMessage(chatId, msgText, {
+            parse_mode: "HTML",
+            disable_web_page_preview: true,
+            reply_markup: { inline_keyboard: inlineButtons }
+        });
+    } catch (err) {
+        console.warn("[CPALEAD TASKS ERR]:", err.message);
+        return userNotifyBot.sendMessage(chatId,
+            `❌ টাস্ক লোড করতে সমস্যা হয়েছে: ${safeTgHtml(err.message)}`,
+            {
+                parse_mode: "HTML",
+                reply_markup: { inline_keyboard: [[{ text: "🔄 আবার চেষ্টা করুন", callback_data: "refresh_cpalead_tasks" }]] }
+            }
+        ).catch(() => {});
+    }
+}
