@@ -1838,6 +1838,8 @@ const pendingAdminCoinPrompt = new Map();
 
 // Web Connect Pending Prompts (userId -> timestamp)
 const pendingWebConnect = new Map();
+const pendingTaskAfterConnect = new Map();
+const pendingTaskAfterVerify = new Map();
 const pendingAdminClaimTrx = new Map();
 
 function extractTrxIdFromInput(rawInput) {
@@ -1990,7 +1992,7 @@ async function linkTelegramToWebAccount(chatId, tgUserId, queryInput, msgFrom = 
         }, { merge: true }).catch(() => {})
     ]);
 
-    return userNotifyBot.sendMessage(chatId,
+    await userNotifyBot.sendMessage(chatId,
         `✅ <b>ওয়েব অ্যাকাউন্ট সফলভাবে কানেক্ট হয়েছে!</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
         `📛 <b>অ্যাকাউন্ট নাম (Web Name):</b> <b>${webName}</b>\n` +
         `📧 <b>ইমেইল:</b> <code>${webEmail}</code>\n` +
@@ -2008,6 +2010,14 @@ async function linkTelegramToWebAccount(chatId, tgUserId, queryInput, msgFrom = 
             }
         }
     );
+
+    if (pendingTaskAfterConnect.has(String(tgUserId))) {
+        const ts = pendingTaskAfterConnect.get(String(tgUserId));
+        pendingTaskAfterConnect.delete(String(tgUserId));
+        if (Date.now() - ts < 10 * 60 * 1000) {
+            return sendCpaLeadTasks(chatId, String(tgUserId));
+        }
+    }
 }
 
 userNotifyBot.onText(/^\/connect(?:@\w+)?(?:\s+(.+))?$/i, async (msg, match) => {
@@ -4974,6 +4984,14 @@ userNotifyBot.on("callback_query", async (query) => {
                     reply_markup: getMainMenuReplyKeyboard(true, isBotAdmin(userId))
                 }).catch(() => {});
 
+                if (pendingTaskAfterVerify.has(userId)) {
+                    const vTs = pendingTaskAfterVerify.get(userId);
+                    pendingTaskAfterVerify.delete(userId);
+                    if (Date.now() - vTs < 10 * 60 * 1000) {
+                        sendCpaLeadTasks(chatId, userId).catch(() => {});
+                    }
+                }
+
                 const successMsg = 
                     `🎉 <b>অভিনন্দন! আপনার অ্যাকাউন্ট সফলভাবে সম্পূর্ণ ভেরিফাইড হয়েছে!</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
                     `📱 ফোন নম্বর: <b>+${userData.phone || "Verified"}</b>\n` +
@@ -5927,10 +5945,97 @@ async function fetchCpaLeadOffers() {
     return offers;
 }
 
+async function getConnectedWebUserForTasks(userId) {
+    let tgData = {};
+    try {
+        const snap = await db.collection("tg_bot_users").doc(String(userId)).get();
+        if (snap.exists) tgData = snap.data() || {};
+    } catch (e) {}
+
+    let webUser = null;
+    const lookupKeys = [tgData.websiteUid, String(userId)].filter(Boolean);
+    for (const lk of lookupKeys) {
+        if (webUser) break;
+        try {
+            const cfRes = await cfFetch(`${CF_API}/api/user/find?q=${encodeURIComponent(lk)}`);
+            const cfData = await cfRes.json().catch(() => null);
+            if (cfData && cfData.ok && cfData.user && cfData.user.uid) {
+                webUser = cfData.user;
+            }
+        } catch (e) {}
+    }
+
+    if (!webUser && tgData.websiteUid) {
+        try {
+            const uDoc = await db.collection("users").doc(tgData.websiteUid).get();
+            if (uDoc.exists) webUser = { uid: uDoc.id, ...uDoc.data() };
+        } catch (e) {}
+    }
+
+    if (!webUser) {
+        try {
+            const uSnap = await db.collection("users").where("tgChatId", "==", String(userId)).limit(1).get();
+            if (!uSnap.empty) webUser = { uid: uSnap.docs[0].id, ...uSnap.docs[0].data() };
+        } catch (e) {}
+    }
+
+    return { webUser, tgData, isVerified: !!tgData.isVerified };
+}
+
 async function sendCpaLeadTasks(chatId, userId, isRefresh = false, editMessageId = null) {
     try {
-        const isJoined = await enforceChannelMembership(chatId, userId);
+        const uidStr = String(userId);
+        const isJoined = await enforceChannelMembership(chatId, uidStr);
         if (!isJoined) return;
+
+        // ০) আগে ওয়েব অ্যাকাউন্ট কানেক্ট ও অ্যাকাউন্ট ভেরিফিকেশন চেক করা
+        const { webUser, tgData, isVerified } = await getConnectedWebUserForTasks(uidStr);
+        if (!webUser || !webUser.uid) {
+            pendingTaskAfterConnect.set(uidStr, Date.now());
+            pendingWebConnect.set(uidStr, Date.now());
+            return userNotifyBot.sendMessage(chatId,
+                `🔗 <b>টাস্ক শুরু করতে আগে ওয়েব অ্যাকাউন্ট কানেক্ট করুন</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
+                `আপনার টাস্কের কয়েন সরাসরি <b>PP QUEST</b> ওয়েবসাইট ওয়ালেটে যোগ হবে।\n\n` +
+                `👉 এখন আপনার ওয়েবসাইটে লগইন করা <b>Gmail</b> অথবা <b>Profile > UID</b> নিচে লিখে পাঠান (অথবা <code>/connect your@gmail.com</code> লিখুন):`,
+                {
+                    parse_mode: "HTML",
+                    reply_markup: {
+                        inline_keyboard: [[{ text: "🌐 একাউন্ট নেই? ওয়েবসাইটে লগইন করুন", url: "https://ppmods.netlify.app/" }]]
+                    }
+                }
+            );
+        }
+
+        if (!isVerified) {
+            if (tgData.captchaLockedUntil) {
+                const lockMs = Number(tgData.captchaLockedUntil) - Date.now();
+                if (lockMs > 0) {
+                    const hoursLeft = Math.floor(lockMs / (1000 * 60 * 60));
+                    const minsLeft = Math.ceil((lockMs % (1000 * 60 * 60)) / (1000 * 60));
+                    return userNotifyBot.sendMessage(chatId,
+                        `🚫 <b>আপনার ভেরিফিকেশন ১২ ঘণ্টার জন্য লক!</b>\n⏳ আর <b>${hoursLeft} ঘণ্টা ${minsLeft} মিনিট</b> পর চেষ্টা করুন অথবা এডমিনের সাথে যোগাযোগ করুন: @Blackmoney54`,
+                        { parse_mode: "HTML" }
+                    );
+                }
+            }
+            pendingTaskAfterVerify.set(uidStr, Date.now());
+            if (tgData.phone) {
+                return sendRandomCaptcha(chatId, uidStr, 1);
+            }
+            return userNotifyBot.sendMessage(chatId,
+                `🛡️ <b>অ্যাকাউন্ট ভেরিফিকেশন (ধাপ ১ / ২)</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
+                `টাস্ক আনলক করতে আপনার টেলিগ্রাম ফোন নম্বর ভেরিফাই করুন (সিকিউরিটি চেক):\n\n` +
+                `👇 নিচের <b>"📱 Share Contact / ফোন নম্বর ভেরিফাই"</b> বাটনে চাপ দিন:`,
+                {
+                    parse_mode: "HTML",
+                    reply_markup: {
+                        keyboard: [[{ text: "📱 Share Contact / ফোন নম্বর ভেরিফাই", request_contact: true }]],
+                        resize_keyboard: true,
+                        one_time_keyboard: true
+                    }
+                }
+            );
+        }
 
         // ১) টাস্ক গাইড ভয়েস নোট পাঠানো (প্রতিবার Task বাটনে চাপ দিলে যাবে)
         if (!isRefresh && !editMessageId) {
