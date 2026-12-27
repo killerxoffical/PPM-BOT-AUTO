@@ -5788,6 +5788,26 @@ export default {
           }).catch(() => {});
         }
 
+        // Notify Admin on Telegram when a user earns Coins from CPAlead task
+        const adminChatId = "7504616242";
+        await fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chat_id: adminChatId,
+            parse_mode: "HTML",
+            text:
+              `💵 <b>NEW TASK COMPLETED & CREDITED!</b>\n━━━━━━━━━━━━━━━━━━━━━━\n` +
+              `👤 <b>User:</b> ${wallet.name || "User"} (${wallet.email || "No Email"})\n` +
+              `🆔 <b>UID:</b> <code>${wallet.uid}</code>\n` +
+              `🎯 <b>Task:</b> ${campaignName}\n` +
+              `🪙 <b>User Got:</b> +${coins} Coins\n` +
+              `💵 <b>CPAlead Payout:</b> $${payout.toFixed(2)}\n` +
+              `💰 <b>New Balance:</b> ${newBal} Coins\n` +
+              `🔖 <b>Lead ID:</b> <code>${leadId}</code>`
+          })
+        }).catch(() => {});
+
         return json({ ok: true, lead_id: leadId, uid: wallet.uid, coins, balance: newBal });
       }
 
