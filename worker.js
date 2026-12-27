@@ -5966,11 +5966,16 @@ async function sendCpaLeadTasks(chatId, userId, isRefresh = false, editMessageId
 
         const inlineButtons = topOffers.map((offer, idx) => {
             const title = String(offer.title || "Special Task").trim();
-            const coins = calcCpaLeadCoins(offer.amount);
+            const hasEvents = Array.isArray(offer.events) && offer.events.length > 0;
+            const coins = hasEvents
+                ? Number(offer.events.reduce((sum, ev) => sum + calcCpaLeadCoins(ev.amount), 0).toFixed(1))
+                : calcCpaLeadCoins(offer.amount);
             const coinsLabel = formatCoinsLabel(coins);
-            const shortTitle = title.length > 28 ? title.slice(0, 25) + "..." : title;
+            const questTag = hasEvents ? ` (${offer.events.length}Q)` : "";
+            const maxTitleLen = hasEvents ? 22 : 28;
+            const shortTitle = title.length > maxTitleLen ? title.slice(0, maxTitleLen - 3) + "..." : title;
             return [{
-                text: `${idx + 1}. ${shortTitle} — +${coinsLabel} 🪙`,
+                text: `${idx + 1}. ${shortTitle}${questTag} — +${coinsLabel} 🪙`,
                 callback_data: `cpa_offer:${offer.id}`
             }];
         });
@@ -6025,15 +6030,21 @@ async function sendCpaLeadOfferDetail(chatId, userId, offerId, editMessageId = n
         }
 
         const title = String(offer.title || "Special Task").trim();
-        const coins = calcCpaLeadCoins(offer.amount);
-        const coinsLabel = formatCoinsLabel(coins);
+        const eventsList = Array.isArray(offer.events) ? offer.events : [];
+        const hasEvents = eventsList.length > 0;
+        const totalCoins = hasEvents
+            ? Number(eventsList.reduce((sum, ev) => sum + calcCpaLeadCoins(ev.amount), 0).toFixed(1))
+            : calcCpaLeadCoins(offer.amount);
+        const coinsLabel = formatCoinsLabel(totalCoins);
         const conv = String(offer.conversion || "").replace(/\s+/g, " ").trim();
         const desc = String(offer.description || "").replace(/\s+/g, " ").trim();
+        const longDesc = String(offer.long_description || "").replace(/\s+/g, " ").trim();
         const devRaw = String(offer.device || "all_devices").toLowerCase();
         const devLabel = devRaw.includes("android") ? "Android" : (devRaw.includes("ios") || devRaw.includes("iphone")) ? "iOS" : "Mobile / PC";
 
-        const paidRegex = /(deposit|purchase|buy|pay|card|invest|subscribe|trial|tk|bdt|৳|recharge|top\s*up)/i;
-        const isPaidTask = paidRegex.test(`${title} ${conv} ${desc}`);
+        const combinedText = `${title} ${conv} ${desc} ${longDesc} ${eventsList.map((e) => e.name || "").join(" ")}`;
+        const isPinSubmit = /pin\s*submit|carrier\s*billing|sms\s*subscribe/i.test(combinedText);
+        const isPaidTask = /\b(deposit|make\s+a\s+purchase|in-app\s+purchase|credit\s+card|debit\s+card|recharge|top\s*up|paid\s+subscription)\b/i.test(combinedText);
 
         const subid = `tg_${userId}`;
         const baseLink = String(offer.link || "").trim();
@@ -6041,20 +6052,39 @@ async function sendCpaLeadOfferDetail(chatId, userId, offerId, editMessageId = n
             ? `${baseLink}${baseLink.includes("?") ? "&" : "?"}subid=${encodeURIComponent(subid)}`
             : "";
 
+        let mainInstr = conv || desc || "লিংকে গিয়ে অ্যাপটি ডাউনলোড/ওপেন করে নির্দেশনা অনুযায়ী কাজ সম্পন্ন করুন।";
+        if (isPinSubmit && mainInstr.toLowerCase() === "pin submit") {
+            mainInstr = "অফার লিংকে গিয়ে আপনার মোবাইল নম্বর দিন, ফোনে আসা OTP/PIN কোডটি বসিয়ে সাবমিট করুন।";
+        }
+
         let detailText =
             `🎯 <b>${safeTgHtml(title)}</b>\n` +
             `━━━━━━━━━━━━━━━━━━━━━━\n` +
-            `🪙 <b>রিওয়ার্ড:</b> +${coinsLabel} Coins\n` +
+            `🪙 <b>মোট রিওয়ার্ড:</b> ${hasEvents ? `Up to +${coinsLabel} Coins` : `+${coinsLabel} Coins`}\n` +
             `📱 <b>ডিভাইস:</b> ${devLabel}\n\n` +
             `📋 <b>কীভাবে পূরণ করবেন:</b>\n` +
-            `👉 ${safeTgHtml(conv || desc || "লিংকে গিয়ে অ্যাপটি ডাউনলোড/ওপেন করে নির্দেশনা অনুযায়ী কাজ সম্পন্ন করুন।")}\n`;
+            `👉 ${safeTgHtml(mainInstr)}\n`;
 
-        if (desc && conv && desc.toLowerCase() !== conv.toLowerCase()) {
-            detailText += `\n📝 <b>বিস্তারিত:</b> ${safeTgHtml(desc.length > 350 ? desc.slice(0, 347) + "..." : desc)}\n`;
+        if (longDesc && longDesc.toLowerCase() !== mainInstr.toLowerCase()) {
+            detailText += `\n📝 <b>বিস্তারিত:</b> ${safeTgHtml(longDesc.length > 350 ? longDesc.slice(0, 347) + "..." : longDesc)}\n`;
+        } else if (desc && desc.toLowerCase() !== mainInstr.toLowerCase() && !mainInstr.toLowerCase().includes(desc.toLowerCase())) {
+            detailText += `\n📝 <b>নোট:</b> ${safeTgHtml(desc.length > 220 ? desc.slice(0, 217) + "..." : desc)}\n`;
         }
 
-        if (isPaidTask) {
-            detailText += `\n💳 <b>গুরুত্বপূর্ণ সতর্কতা (টাকার অফার):</b>\n<i>এই টাস্কে টাকা পেমেন্ট বা ডিপোজিট লাগতে পারে। এটি কখনোই একাধিক আইডি বা একাউন্ট দিয়ে করবেন না — করলে অ্যাপ্রুভ নাও হতে পারে এবং আপনার টাকা মার যাবে।</i>\n`;
+        if (hasEvents) {
+            detailText += `\n🎮 <b>MULTI-QUEST ধাপসমূহ (${eventsList.length}টি কুয়েস্ট):</b>\n`;
+            eventsList.forEach((ev, idx) => {
+                const evName = safeTgHtml(String(ev.name || `Quest ${idx + 1}`).trim());
+                const evCoins = formatCoinsLabel(calcCpaLeadCoins(ev.amount));
+                const evPaid = /\b(deposit|purchase|buy|pay|top\s*up|recharge)\b/i.test(String(ev.name || ""));
+                detailText += `${idx + 1}. ${evName} — <b>+${evCoins} 🪙</b>${evPaid ? " 💳" : ""}\n`;
+            });
+        }
+
+        if (isPinSubmit) {
+            detailText += `\n📱 <b>গুরুত্বপূর্ণ সতর্কতা (Pin Submit / ব্যালেন্স অফার):</b>\n<i>এই অফারে আপনার সিম থেকে ২০–৩০ টাকা মোবাইল ব্যালেন্স কাটতে পারে। কোনো অবস্থাতেই একাধিক সিম বা আইডি দিয়ে করবেন না — ১ বারের বেশি অ্যাপ্রুভ হবে না।</i>\n`;
+        } else if (isPaidTask) {
+            detailText += `\n💳 <b>গুরুত্বপূর্ণ সতর্কতা (টাকার অফার):</b>\n<i>এই টাস্কে পেমেন্ট বা ডিপোজিট লাগতে পারে। এটি কখনোই একাধিক আইডি দিয়ে করবেন না — করলে অ্যাপ্রুভ নাও হতে পারে এবং আপনার টাকা মার যাবে।</i>\n`;
         }
 
         detailText +=
@@ -6062,6 +6092,10 @@ async function sendCpaLeadOfferDetail(chatId, userId, offerId, editMessageId = n
             `• এক মোবাইল ও এক ইন্টারনেটে ১ বারই অ্যাপ্রুভ হবে।\n` +
             `• কোনো অবস্থাতেই VPN ব্যবহার করবেন না।\n` +
             `• কাজ শেষ হলে ১–২ মিনিটের মধ্যে অটো কয়েন যোগ হবে।`;
+
+        if (detailText.length > 3950) {
+            detailText = detailText.slice(0, 3940) + "\n...";
+        }
 
         const keyboard = [];
         if (trackedLink) {
